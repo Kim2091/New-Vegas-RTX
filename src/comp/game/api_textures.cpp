@@ -446,6 +446,9 @@ namespace comp::game::api::textures
 			return true;
 		}
 
+		constexpr uint32_t kVkFormatBc1RgbaUnorm = 133;   // VK_FORMAT_BC1_RGBA_UNORM_BLOCK
+		constexpr uint32_t kVkFormatBc1RgbaSrgb = 134;    // VK_FORMAT_BC1_RGBA_SRGB_BLOCK
+
 		// `vk_format` nonzero: the texels are in that VkFormat, sent through
 		// remixapi_TextureInfoHostImportEXT (half_float_supported()).
 		uint64_t create_upload(uint64_t hash, uint32_t w, uint32_t h, uint32_t mips,
@@ -1018,7 +1021,18 @@ namespace comp::game::api::textures
 			return hash;
 		}
 
-		if (!create_upload(hash, up_w, up_h, levels - first, fmt, data.data(), data.size(), reject)) return 0;
+		// A DXT1 colour texture goes up as BC1_RGBA, the view DXVK and the
+		// import give it, so it keeps its 1-bit alpha (decal and card
+		// cut-outs). The API's own BC1 format is BC1_RGB, which reads alpha as
+		// 1 and the transparent texels as opaque black. The format rides on
+		// TextureInfoHostImportEXT, which the bridge client must forward;
+		// without it the texture stays BC1_RGB. The hash keeps the BC1 format
+		// the import hashes with.
+		uint32_t vk_format = 0;
+		if (d.Format == D3DFMT_DXT1 && !is_normal_map(flavor) && half_float_supported())
+			vk_format = flavor == Flavor::Srgb ? kVkFormatBc1RgbaSrgb : kVkFormatBc1RgbaUnorm;
+
+		if (!create_upload(hash, up_w, up_h, levels - first, fmt, data.data(), data.size(), reject, vk_format)) return 0;
 		g_ptrs[pk] = pe;
 		return hash;
 	}

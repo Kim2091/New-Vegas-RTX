@@ -108,7 +108,8 @@ namespace comp::game::api::textures
 
 	// The bridge client forwards remixapi_TextureInfoHostImportEXT (checked
 	// once, by its log text in the client image), so float textures can be
-	// uploaded. An older client would drop the format and upload garbage.
+	// uploaded and DXT1 colour uploads keep their alpha (BC1_RGBA). An older
+	// client would drop the format and upload garbage.
 	bool half_float_supported();
 
 	// Uploads (or reuses) a wrapper-generated R16G16B16A16_SFLOAT image:
