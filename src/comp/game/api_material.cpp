@@ -19,6 +19,7 @@ namespace comp::game::api::material
 	{
 		if (!m.blend || (m.alpha_func != D3DCMP_GREATER && m.alpha_func != D3DCMP_GREATEREQUAL)) return false;
 		m.blend = false;
+		m.alpha_ref = (std::max)(m.alpha_ref, kBlendCutoutRef);
 		return true;
 	}
 

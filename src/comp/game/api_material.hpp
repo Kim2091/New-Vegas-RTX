@@ -101,15 +101,20 @@ namespace comp::game::api::material
 	};
 
 	// A plain alpha-over blend (SrcAlpha / InvSrcAlpha) with a GREATER /
-	// GREATEREQUAL alpha test becomes a cutout: the test stays on the
-	// material and the blend is dropped. The test already removes what the
-	// game cuts out, and what passes it is mostly alpha 255, so the game
-	// shows such a surface as opaque with holes. As a blended surface the
-	// runtime would trace it as translucent (stochastic alpha blend, alpha-
-	// blend object mask, blended opacity micromaps) instead of as an
-	// alpha-tested occluder. Call after alpha_func and blend are set from a plain
-	// alpha-over state; a draw-state blend (no alpha_func) is left as is.
-	// True when it changed `m`.
+	// GREATEREQUAL alpha test becomes a cutout: the blend is dropped and the
+	// test stays on the material at kBlendCutoutRef, or the draw's own higher
+	// reference. As a blended surface the runtime would trace it as
+	// translucent (stochastic alpha blend, alpha-blend object mask, blended
+	// opacity micromaps) instead of as an alpha-tested occluder. The game's
+	// blend shows a texel just above a low test (often 0) as faint; a cutout
+	// at that test would draw it solid, so the faint background of a decal,
+	// sign overlay or foliage card (texture packs often store alpha 1..10
+	// there, and lower mips spread alpha into it) would become a solid quad
+	// in the texture's background colour. At kBlendCutoutRef a texel passes
+	// where the game's blend shows it as mostly covered. Call after
+	// alpha_func and blend are set from a plain alpha-over state; a
+	// draw-state blend (no alpha_func) is left as is. True when it changed `m`.
+	constexpr uint8_t kBlendCutoutRef = 128;
 	bool blend_test_as_cutout(Desc& m);
 
 	// A strand draw (hair, brows, beards, and the alpha-tested blended parts
