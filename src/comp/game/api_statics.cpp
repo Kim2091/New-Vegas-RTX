@@ -63,9 +63,10 @@
  *              normal + gloss, glow with grey tints as an intensity and
  *              coloured ones while the runtime tints API emissive textures,
  *              height from the PS or the texture pack), with the rtx.conf
- *              lists as instance categories. Alpha: a GREATER / GREATEREQUAL
- *              test is the material's cutout, with or without plain alpha
- *              blending (material::blend_test_as_cutout); plain alpha
+ *              lists as instance categories. Alpha: hair is a strand cutout
+ *              tagged as a hair card (material::strand_cutout); a GREATER /
+ *              GREATEREQUAL test is the material's cutout, with or without
+ *              plain alpha blending (material::blend_test_as_cutout); plain alpha
  *              blending without a test rides on the instance as the FFP
  *              route's stage 0 gives it (material::alpha_blend); any other
  *              blend or test is the draw's own state
@@ -770,11 +771,12 @@ namespace comp::game::api_submit
 		}
 		md.path = "capture";
 
-		// Alpha state. A GREATER / GREATEREQUAL test is the material's cutout,
-		// also under plain alpha blending (material::blend_test_as_cutout);
-		// plain alpha blending without a test rides on the instance as the
-		// FFP route's stage 0 gives it, and any other blend or test is the
-		// draw's own state on the instance.
+		// Alpha state. Hair is a strand cutout (material::strand_cutout). A
+		// GREATER / GREATEREQUAL test is the material's cutout, also under plain
+		// alpha blending (material::blend_test_as_cutout); plain alpha blending
+		// without a test rides on the instance as the FFP route's stage 0 gives
+		// it, and any other blend or test is the draw's own state on the
+		// instance.
 		const bool plain_blend = blended && src == D3DBLEND_SRCALPHA && dst == D3DBLEND_INVSRCALPHA &&
 			rs(dev, D3DRS_BLENDOP, D3DBLENDOP_ADD) == D3DBLENDOP_ADD;
 		const DWORD afunc = rs(dev, D3DRS_ALPHATESTENABLE, FALSE) ? rs(dev, D3DRS_ALPHAFUNC, D3DCMP_ALWAYS)
@@ -787,6 +789,8 @@ namespace comp::game::api_submit
 			md.alpha_func = static_cast<uint8_t>(afunc);
 			md.alpha_ref = static_cast<uint8_t>(rs(dev, D3DRS_ALPHAREF, 0) & 0xFF);
 		}
+		const bool strands = hair && !draw_state;
+		if (strands) material::strand_cutout(md);
 		material::blend_test_as_cutout(md);
 		// A rigid part of an actor under a stealth field (weapon, hat): glass.
 		// What sits inside the head isn't drawn.
@@ -989,6 +993,7 @@ namespace comp::game::api_submit
 		const bool vertex_alpha_dropped = use_ext && material::shader_alpha(decal, blend_ext);
 
 		remixapi_InstanceCategoryFlags cats = mat.categories | decal.categories;
+		if (strands && !md.stealth) cats |= material::kHairCategories;
 		if (decal.categories) g_c.decals++;
 		// What the decal goes out as ([DecalRoute], once per object and mesh).
 		auto log_route = [&](const char* instance) {

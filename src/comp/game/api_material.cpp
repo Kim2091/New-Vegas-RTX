@@ -22,6 +22,14 @@ namespace comp::game::api::material
 		return true;
 	}
 
+	void strand_cutout(Desc& m)
+	{
+		constexpr uint8_t kStrandCutoutRef = 128;
+		m.blend = false;
+		m.alpha_ref = m.alpha_func ? (std::max)(m.alpha_ref, kStrandCutoutRef) : kStrandCutoutRef;
+		m.alpha_func = D3DCMP_GREATEREQUAL;
+	}
+
 	uint64_t key(const Desc& m)
 	{
 		Hash64 h;
