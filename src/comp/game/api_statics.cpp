@@ -66,7 +66,8 @@
  *              lists as instance categories. Alpha: hair is a strand cutout
  *              tagged as a hair card (material::strand_cutout); a GREATER /
  *              GREATEREQUAL test is the material's cutout, with or without
- *              plain alpha blending (material::blend_test_as_cutout); plain alpha
+ *              plain alpha blending (material::blend_test_as_cutout, which
+ *              raises a blended draw's test to kBlendCutoutRef); plain alpha
  *              blending without a test rides on the instance as the FFP
  *              route's stage 0 gives it (material::alpha_blend); any other
  *              blend or test is the draw's own state
