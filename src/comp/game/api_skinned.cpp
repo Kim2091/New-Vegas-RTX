@@ -49,6 +49,10 @@
  *             disassembled from shaderpackage002), so AmbientColor.w >= 0.999
  *             means opaque and the blend is dropped (opaqueBlendDropped on
  *             the status line). A PS without AmbientColor keeps the blend.
+ *             Strands are cutouts instead (material::strand_cutout,
+ *             strands= on the status line): the hair PS, unless the actor
+ *             fades, tagged as hair cards, and an opaque actor's blended part
+ *             with an alpha test of its own.
  *   * buffers not DYNAMIC. A vertex buffer the engine rewrites (a CPU-morphed
  *             FaceGen head, hair, any buffer refilled after a mesh was built
  *             from it or written in the last kSettleWriteFrames frames) is a
@@ -243,6 +247,7 @@ namespace comp::game::api_submit
 			uint64_t mixed_total = 0;                          // since start, so a rare one isn't lost
 			uint32_t orphaned = 0, orphaned_last = 0;          // predicted extras without a primary that frame
 			uint32_t opaque_blend = 0, opaque_blend_last = 0;  // SrcAlpha blend on, AmbientColor.a = 1: dropped
+			uint32_t strands = 0, strands_last = 0;            // instances sent as strand cutouts (material::strand_cutout)
 			uint32_t bones_max = 0, bones_max_last = 0;        // bones per instance, max
 			uint64_t bones_sum = 0, bones_sum_last = 0;
 			uint32_t first_person = 0, first_person_last = 0;  // instances drawn with the viewmodel projection
@@ -672,7 +677,7 @@ namespace comp::game::api_submit
 		// This frame's DrawInstance of `sm` with the captured palette. False:
 		// nothing reached the runtime (the pass is refused).
 		bool submit(IDirect3DDevice9* dev, SkinMesh& sm, const Material& mat, bool blend, uint8_t alpha_func,
-			uint8_t alpha_ref, uint32_t decal_categories, int nb, Reason& why)
+			uint8_t alpha_ref, uint32_t extra_categories, int nb, Reason& why)
 		{
 			auto* b = bridge();
 			if (!b || !sm.mesh) { why = Reason::Inactive; return false; }
@@ -788,7 +793,7 @@ namespace comp::game::api_submit
 			// First-person arms: VIEW_MODEL, with the frame's view-model camera
 			// ([RemixApi] ViewModelCamera; 0 when off or not first-person). A
 			// folded arm is already placed for the world camera.
-			ii.categoryFlags = mat.categories | decal_categories | (folded ? 0u : api_camera::view_model_categories(dev)) |
+			ii.categoryFlags = mat.categories | extra_categories | (folded ? 0u : api_camera::view_model_categories(dev)) |
 				scopes::actor_tags(scene_graph::current_geometry());
 			ii.mesh = sm.mesh;
 			// The anchor in render units. The bones stay in FNV units: the
@@ -855,6 +860,10 @@ namespace comp::game::api_submit
 			// Render state.
 			material::Desc md;
 			bool decal = false;
+			const bool hair_ps = psmap->hair_tint_reg != PsSlotMap::kNoReg;
+			// The draw blends and the actor isn't fading: the BaseMap's alpha is
+			// the surface's own coverage.
+			bool opaque_actor = false;
 			if (render_state(dev, D3DRS_ALPHABLENDENABLE, FALSE))
 			{
 				// An actor fading in / out, or hair: plain alpha blending only.
@@ -865,20 +874,23 @@ namespace comp::game::api_submit
 				// FNV leaves the blend on for opaque actors too. The lit PSes
 				// output BaseMap.a * AmbientColor.a: at 1 the actor isn't fading,
 				// and a blended instance would only cost tracing (file comment).
-				// Hair keeps its blend: its strands are the BaseMap's alpha.
-				if (psmap->ambient_color_reg != PsSlotMap::kNoReg && psmap->hair_tint_reg == PsSlotMap::kNoReg)
+				// Hair is a strand cutout instead (below). A hair PS without
+				// AmbientColor can't show a fade, so it counts as opaque.
+				if (psmap->ambient_color_reg != PsSlotMap::kNoReg)
 				{
 					const float a = ffp.ps_const_data()[psmap->ambient_color_reg * 4 + 3];
-					if (std::isfinite(a) && a >= 0.999f)
+					opaque_actor = std::isfinite(a) && a >= 0.999f;
+				}
+				else opaque_actor = hair_ps;
+				if (opaque_actor && !hair_ps)
+				{
+					// A decal layer keeps its blend and goes out as a decal.
+					if (material::named_decal_layer(scene_graph::current_geometry()))
+						decal = true;
+					else
 					{
-						// A decal layer keeps its blend and goes out as a decal.
-						if (material::named_decal_layer(scene_graph::current_geometry()))
-							decal = true;
-						else
-						{
-							md.blend = false;
-							if (!dry) g_count.opaque_blend++;
-						}
+						md.blend = false;
+						if (!dry) g_count.opaque_blend++;
 					}
 				}
 			}
@@ -899,12 +911,18 @@ namespace comp::game::api_submit
 			if (stealth != stealth_field::Part::None)
 			{
 				if (stealth == stealth_field::Part::Hidden) return refused(Reason::StealthInner);
-				if (psmap->hair_tint_reg != PsSlotMap::kNoReg) return refused(Reason::StealthHair);
+				if (hair_ps) return refused(Reason::StealthHair);
 				md.stealth = true;
 				md.blend = false;
 				md.alpha_func = md.alpha_ref = 0;
 				decal = false;
 			}
+
+			// Strands: hair, brows and beards, and an opaque actor's blended part
+			// with its own alpha test (fur, lashes). They are cutouts
+			// (material::strand_cutout), and hair is tagged as hair cards.
+			const bool strands = opaque_actor && !decal && !md.stealth && (hair_ps || md.alpha_func);
+			if (strands) material::strand_cutout(md);
 
 			// Buffers.
 			IDirect3DVertexBuffer9* vb = ffp.stream_vb(0);
@@ -1115,8 +1133,9 @@ namespace comp::game::api_submit
 			}
 
 			Reason why = Reason::Submit;
-			const uint32_t decal_categories = decal ? static_cast<uint32_t>(REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_DYNAMIC) : 0u;
-			if (!submit(dev, sm, mat, md.blend, md.alpha_func, md.alpha_ref, decal_categories, nb, why))
+			const uint32_t extra_categories = (decal ? static_cast<uint32_t>(REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_DYNAMIC) : 0u) |
+				(strands && hair_ps ? material::kHairCategories : 0u);
+			if (!submit(dev, sm, mat, md.blend, md.alpha_func, md.alpha_ref, extra_categories, nb, why))
 				return refused(why);
 
 			g_count.instances++;
@@ -1125,6 +1144,7 @@ namespace comp::game::api_submit
 			g_count.bones_sum += static_cast<uint64_t>(nb);
 			if (head) g_count.heads++;
 			if (md.blend) g_count.blended++;
+			if (strands) g_count.strands++;
 			if (game::uses_viewmodel_projection()) g_count.first_person++;
 
 			if (!g_logged_first)
@@ -1280,6 +1300,7 @@ namespace comp::game::api_submit
 		c.mixed_last = std::exchange(c.mixed, 0u);
 		c.orphaned_last = std::exchange(c.orphaned, 0u);
 		c.opaque_blend_last = std::exchange(c.opaque_blend, 0u);
+		c.strands_last = std::exchange(c.strands, 0u);
 		c.bones_max_last = std::exchange(c.bones_max, 0u);
 		c.bones_sum_last = std::exchange(c.bones_sum, 0ull);
 		c.first_person_last = std::exchange(c.first_person, 0u);
@@ -1340,11 +1361,11 @@ namespace comp::game::api_submit
 		return std::format("skinned: instances={} suppressed={} folded={} extraSkipped={} "
 			"(predicted {}) mixed={} (total {}) orphaned={} meshes={} materials={} built={}+{}mat "
 			"bones/instance max={} avg={:.1f} posesHeld={} firstPerson={} heads={} (refused {}, morph refreshes {}) blended={} "
-			"opaqueBlendDropped={} refused={}{} evicted={} failed={} bridgeFix={}",
+			"opaqueBlendDropped={} strands={} refused={}{} evicted={} failed={} bridgeFix={}",
 			c.instances_last, c.suppressed_last, c.folded_last, c.extra_skipped_last,
 			c.predicted_last, c.mixed_last, c.mixed_total, c.orphaned_last, s.live, g_materials.size(), c.meshes_built_last,
 			c.materials_built_last, c.bones_max_last, bones_avg, c.held_last, c.first_person_last, c.heads_last,
-			c.heads_refused_last, c.heads_refreshed_last, c.blended_last, c.opaque_blend_last, total,
+			c.heads_refused_last, c.heads_refreshed_last, c.blended_last, c.opaque_blend_last, c.strands_last, total,
 			reasons.empty() ? std::string() : std::format(" ({})", reasons),
 			s.evicted, s.failed, g_bridge_fix < 0 ? "unchecked" : g_bridge_fix ? "yes" : "NO");
 	}

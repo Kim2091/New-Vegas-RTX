@@ -112,6 +112,24 @@ namespace comp::game::api::material
 	// True when it changed `m`.
 	bool blend_test_as_cutout(Desc& m);
 
+	// A strand draw (hair, brows, beards, and the alpha-tested blended parts
+	// of an opaque actor such as fur) becomes a cutout at alpha 128, or the
+	// draw's own higher test, without its blend. The runtime traces a blended
+	// texel below opacity 0.95 as a stochastic alpha surface, which borrows its
+	// light from a nearby pixel of the same object with a similar normal and
+	// depth, and falls back to the dim froxel radiance when none qualifies.
+	// Strand cards often find none, and those texels come out dark. A test
+	// at 0 would instead draw every faint texel solid. At 128 a texel
+	// passes where the game's blend shows it as mostly covered, which is also
+	// the engine's own reference for hair below shader level 5. Hair goes
+	// with kHairCategories on the instance.
+	void strand_cutout(Desc& m);
+
+	// The instance categories of hair (a strand_cutout draw of the hair PS):
+	// hair cards. The runtime samples their top mip, so thin strands keep
+	// their coverage at a distance, and traces both sides.
+	constexpr uint32_t kHairCategories = REMIXAPI_INSTANCE_CATEGORY_BIT_HAIR_CARDS;
+
 	// Cache key: texture pointers + creation generations + the scalars.
 	uint64_t key(const Desc& m);
 
