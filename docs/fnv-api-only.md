@@ -288,6 +288,13 @@ crease so a bezel or side wall stays separate). It is built once per mesh and
 logged once as `[PipBoy] screen glass: smooth normals for N verts (M faces)`
 with the largest normal-to-face bend.
 
+## Pip-Boy light glow
+
+The Pip-Boy model fakes its light with an additive shell around the screen,
+`PipboyLightEffect` (the engine looks it up by that name). Traced, it is an
+emitter that covers the screen, so the wrapper does not draw it in either
+view (route `SKIP_PIPBOY_GLOW`). The Pip-Boy light itself is still sent.
+
 ## Known gaps
 
 - A traced draw that its path declines is absent for that frame: land quads

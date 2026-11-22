@@ -11,7 +11,9 @@
 #include "shared/common/config.hpp"
 #include "comp/game/api_submit.hpp"
 #include "comp/game/api_rtxconf.hpp"
+#include "comp/game/scene_graph.hpp"
 #include "comp/game/scene_statics.hpp"
+#include "comp/game/scope_mesh.hpp"
 #include "comp/game/ps_protocol.hpp"
 #include "comp/game/frame_stats.hpp"
 #include "comp/game/stable_origin.hpp"
@@ -556,6 +558,26 @@ namespace comp
 		return b;
 	}
 
+	// The geometry being drawn is the Pip-Boy light's fake glow. The engine finds
+	// that shell by this name, so replacement Pip-Boys keep it.
+	static bool is_pipboy_light_glow()
+	{
+		const uintptr_t geo = game::scene_graph::current_geometry();
+		char name[64];
+		if (!geo || !game::scopes::mesh::node_name(geo, name)) return false;
+		constexpr char kGlow[] = "PipboyLightEffect";
+		if (_strnicmp(name, kGlow, sizeof(kGlow) - 1) != 0) return false;
+
+		static bool s_logged = false;
+		if (!s_logged)
+		{
+			s_logged = true;
+			shared::common::log("PipBoy", std::format("light glow shell '{}' is not drawn: the Pip-Boy light is traced", name),
+				shared::common::LOG_TYPE::LOG_TYPE_STATUS);
+		}
+		return true;
+	}
+
 	/*
 	 * One draw of a vertex-expander family (see game/vs_expand.hpp): flipbook
 	 * particles, the NOLIGHT TexCoordTranform FX, instanced grass / distant
@@ -569,7 +591,8 @@ namespace comp
 	 * game's vertices under a stage-0 texture matrix) through FFP. So does
 	 * every NoLightUv / ParticleSubTex draw whose albedo is in a runtime list
 	 * only D3D9 draws can carry (rtx.lightConverter, ...:
-	 * rtxconf::d3d9_only), without trying the API.
+	 * rtxconf::d3d9_only), without trying the API. The Pip-Boy light's glow
+	 * shell is not drawn in either view (is_pipboy_light_glow).
 	 *
 	 * `draw(rebased)` issues the game's draw call, with the vertex window
 	 * rebased to 0 when rebased is true. Returns the route tag.
@@ -595,6 +618,10 @@ namespace comp
 			game::traced::note_dropped(expand_route_name(xd), "foliage refused");
 			return draw_primitive ? "DP_DROP_EXPAND" : "DROP_EXPAND";
 		}
+
+		// Tested before every route, because the first-person shell takes the
+		// D3D9 route and the third-person one the API's.
+		if (is_pipboy_light_glow()) return draw_primitive ? "DP_SKIP_PIPBOY_GLOW" : "SKIP_PIPBOY_GLOW";
 
 		// A particle system the engine streams into a dynamic VB (fire,
 		// embers) goes to the particle path first (it re-sends the quads
