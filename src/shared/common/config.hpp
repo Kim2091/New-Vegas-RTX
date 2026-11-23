@@ -508,13 +508,6 @@ namespace shared::common
 			// emissive-intensity units. 0..16 (0..4 on a runtime without
 			// rtx.worldSpaceUiEmissiveIntensity); 0 = the contents are not drawn.
 			float screen_emissive = 6.0f;
-			// Albedo of the screen glass under the contents (its opaque base
-			// passes), as a fraction of their texture: 0..1. The glass is
-			// also made glossy and non-metallic, like dark CRT glass.
-			float screen_glass_brightness = 0.0f;
-			// Gloss of the screen glass: a Blinn-Phong exponent, 10..1000
-			// (roughness 0.64..0.21; 200 = 0.32).
-			float screen_glass_gloss = 10.0f;
 		} pipboy;
 
 		// [Hair]: hair, beards and brows drawn with the hair shader.

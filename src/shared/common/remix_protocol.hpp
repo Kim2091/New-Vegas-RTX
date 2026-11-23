@@ -5,6 +5,7 @@
 //   RS  42  CategoryFlags  raw InstanceCategories bitmask, runtime INTERNAL bit order
 //   RS 149  Modifier       slot-role nibbles + bit16 RGB tangent-space normal
 //                          + bit17 normal-alpha-is-spec-mask
+//                          + bit18 metallic constant in bits 24-31
 //   RS 169  Gloss          IEEE float bits of the Blinn-Phong exponent (Toggles.z)
 //   RS 177  Emittance      D3DCOLOR glow tint (EmittanceColor)
 //
@@ -102,7 +103,9 @@ namespace remix_protocol {
 	//               (DirectX, 0.5-biased) tangent-space normal map
 	//   bit 17:     kNormalAlphaIsSpecMask: normal-map alpha is a per-texel
 	//               specular mask (roughness = lerp(1, r, normal.a))
-	//   bits 18-31: reserved (0)
+	//   bit 18:     kMetallicPresent: bits 24-31 hold the metallic constant
+	//               (0-255 for 0-1); without it the runtime uses metallic 0
+	//   bits 19-23: reserved (0)
 	//
 	// Example: PS has s0=BaseMap, s1=NormalMap          -> 0x0000_FF10
 	//          PS has s0=BaseMap, s1=NormalMap, s4=Glow  -> 0x0000_F410
@@ -110,6 +113,13 @@ namespace remix_protocol {
 	constexpr uint8_t kSlotAbsent = 0xF;
 	constexpr uint32_t kNormalRgbTangentSpace = 1u << 16;
 	constexpr uint32_t kNormalAlphaIsSpecMask = 1u << 17;
+	constexpr uint32_t kMetallicPresent = 1u << 18;
+
+	// The RS 149 bits that set the metallic constant to `metallic` (0..1).
+	inline uint32_t encode_metallic(float metallic) {
+		const float m = metallic < 0.0f ? 0.0f : (metallic > 1.0f ? 1.0f : metallic);
+		return kMetallicPresent | (static_cast<uint32_t>(m * 255.0f + 0.5f) << 24);
+	}
 
 	inline uint32_t encode_slot_roles(uint8_t diffuseSlot,
 	                                  uint8_t normalSlot,

@@ -12,8 +12,8 @@ A few traced draws keep their FFP conversion. They are counted as `d3d9=` on
 the status line:
 
 - The Pip-Boy's own draws: first-person draws (the viewmodel projection)
-  while the Pip-Boy is not closed (its model, screen FX and glass), and every
-  draw while the interface can't be read (main menu, loading). Reason
+  while the Pip-Boy is not closed (its model, screen and screen FX), and
+  every draw while the interface can't be read (main menu, loading). Reason
   `pipboy`, `api::pipboy_draw`. The world behind the Pip-Boy (the
   menu-background capture, the closing animation's world) renders with the
   world projection and keeps its API routes, so opening or closing the
@@ -274,18 +274,18 @@ emit at `[PipBoy] ScreenEmissive` (default 6, 0-16; `renderer.cpp`,
 without that option caps ScreenEmissive at 4.
 
 The screen's opaque base passes (the 64x64 DXT1 glass, or any opaque NOLIGHT
-pass on the contents' mesh) become dark CRT glass (`is_pipboy_screen_glass`):
-stage 0 TEXTURE x TFACTOR at `[PipBoy] ScreenGlassBrightness` (default 0.1,
-slight green) plus a protocol material (RS 149 diffuse slot 0, RS 169 gloss
-`[PipBoy] ScreenGlassGloss`, default 200: roughness 0.32, 10-1000, live;
-metallic 0), so sun and sky don't wash out the background behind the text.
+pass on the contents' mesh) become a bare black emitter
+(`is_pipboy_screen_base`, `screen_base_stage0`): a protocol material with
+metallic 1 (RS 149 bit 18), black, roughness 1. Sun, lamps and the Pip-Boy
+light therefore add nothing behind the text. A runtime without RS 149 bit 18
+shades it as a near-black dielectric (4% reflectance) instead.
 
-The NOLIGHT declaration has no normals, so glass and contents draws bind a
+The NOLIGHT declaration has no normals, so base and contents draws bind a
 copy of the screen mesh with smoothed normals: `vs_expand::bind_smooth_normals`
 appends a FLOAT3 NORMAL to each vertex and to the game's declaration
 (positions welded, area-weighted face normals oriented by winding, a 50-degree
 crease so a bezel or side wall stays separate). It is built once per mesh and
-logged once as `[PipBoy] screen glass: smooth normals for N verts (M faces)`
+logged once as `[PipBoy] screen: smooth normals for N verts (M faces)`
 with the largest normal-to-face bend.
 
 ## Pip-Boy light glow

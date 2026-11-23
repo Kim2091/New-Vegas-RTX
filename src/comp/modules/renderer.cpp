@@ -313,26 +313,22 @@ namespace comp
 	 * so the emission is contents x contents.a x ScreenEmissive, max being
 	 * 2 x the runtime intensity.
 	 *
-	 * Glass. The opaque base passes are the dark CRT glass behind the text:
-	 *   colour = TEXTURE x TFACTOR  (TFACTOR rgb = [PipBoy] ScreenGlassBrightness,
-	 *                                a touch of green; vertex colour dropped)
-	 *   RS 149 / 169: a protocol material on stage 0 with gloss [PipBoy]
-	 *   ScreenGlassGloss (default 10, roughness ~0.64), so the runtime makes
-	 *   it glossy and non-metallic.
-	 * Sun and sky then light a near-black surface and the emitted contents
-	 * read against it. A glass pass is an opaque Pip-Boy NOLIGHT draw on the
-	 * mesh the contents were last drawn on (stream-0 buffer and offset, base
-	 * vertex, vertex window), or whose albedo is the vanilla screen texture
+	 * Base. The opaque base passes are the screen behind the contents. They
+	 * become a bare black emitter: a protocol material with metallic 1 (RS 149
+	 * bit 18), which has no diffuse response, TFACTOR black and roughness 1.
+	 * Sun, lamps and the Pip-Boy light can't light it, and only the grazing
+	 * Fresnel sheen is left. A base pass is an opaque Pip-Boy NOLIGHT draw on
+	 * the mesh the contents were last drawn on (stream-0 buffer and offset,
+	 * base vertex, vertex window), or whose albedo is the vanilla screen texture
 	 * (kGlassTextureHash, the runtime's hash of it).
 	 *
 	 * Smooth normals. The NOLIGHT declaration has no NORMAL, so the runtime
 	 * would shade the low-poly screen (56 vertices, 104 triangles) with flat
-	 * face normals, and the glossy glass would show every facet as a flat band
-	 * in the sky's reflection. Glass and contents draws bind a copy of the mesh with
+	 * face normals. Base and contents draws bind a copy of the mesh with
 	 * smoothed normals instead (vs_expand::bind_smooth_normals: positions
-	 * welded, area-weighted, a 50-degree crease, built once per mesh), so the
-	 * curved screen reflects as one surface; the copy replaces the MaterialColor
-	 * fold, which neither stage 0 below reads (both drop the vertex colour).
+	 * welded, area-weighted, a 50-degree crease, built once per mesh). The copy
+	 * replaces the MaterialColor fold, which neither stage 0 below reads (both
+	 * drop the vertex colour).
 	 *
 	 * These draws are ray-traced, not rasterised: the stage states only reach
 	 * the runtime.
@@ -340,13 +336,11 @@ namespace comp
 	constexpr float kWorldUiEmissive = 8.0f;          // pushed rtx.worldSpaceUiEmissiveIntensity
 	constexpr float kWorldUiEmissiveDefault = 2.0f;   // the runtime's own (no push / older runtime)
 	constexpr uint64_t kGlassTextureHash = 0x4DA1D6FC344DD726ull;
-	// [PipBoy] ScreenGlassGloss: a Blinn-Phong exponent, GGX alpha =
-	// sqrt(2 / (g + 2)), roughness = sqrt(alpha) (rtx_fork_fnv_material.cpp):
-	// 10 is roughness 0.64, 200 is 0.32, 500 is 0.25, 1000 is 0.21.
-	constexpr float kGlassGlossMin = 10.0f;
-	constexpr float kGlassGlossMax = 1000.0f;
+	// A Blinn-Phong exponent that the runtime turns into roughness 1
+	// (GGX alpha = sqrt(2 / (g + 2))). The protocol reads 0 as absent.
+	constexpr float kBareGloss = 1e-3f;
 
-	// The contents' mesh, as last drawn (see the glass above).
+	// The contents' mesh, as last drawn (see the base above).
 	struct ScreenMesh
 	{
 		IDirect3DVertexBuffer9* vb = nullptr;
@@ -478,8 +472,8 @@ namespace comp
 		return s_match;
 	}
 
-	// An opaque Pip-Boy NOLIGHT draw of the screen glass (see above).
-	static bool is_pipboy_screen_glass(IDirect3DDevice9* dev, const shared::common::ffp_state& ffp,
+	// An opaque Pip-Boy NOLIGHT draw of the screen's base (see above).
+	static bool is_pipboy_screen_base(IDirect3DDevice9* dev, const shared::common::ffp_state& ffp,
 		const shared::common::PsSlotMap* psmap, const ScreenMesh& mesh)
 	{
 		DWORD blend = FALSE;
@@ -495,41 +489,38 @@ namespace comp
 		{
 			s_logged = true;
 			shared::common::log("PipBoy", std::format(
-				"screen glass: PS 0x{:08X}, matched by {} -- dark glossy glass at [PipBoy] ScreenGlassBrightness={:.2f}",
-				psmap ? psmap->ps_hash : 0u, same_mesh ? "the contents' mesh" : "the vanilla glass texture",
-				shared::common::config::get().pipboy.screen_glass_brightness),
+				"screen base: PS 0x{:08X}, matched by {} -- a bare black emitter (metallic 1, roughness 1)",
+				psmap ? psmap->ps_hash : 0u, same_mesh ? "the contents' mesh" : "the vanilla glass texture"),
 				shared::common::LOG_TYPE::LOG_TYPE_STATUS);
 		}
 		return true;
 	}
 
-	// Stage 0 and the protocol material for the glass (see above). Call after
+	// Stage 0 and the protocol material for the base (see above). Call after
 	// apply_ps_protocol (it replaces that payload). Returns the game's
-	// TEXTUREFACTOR for screen_glass_restore.
-	static DWORD screen_glass_stage0(IDirect3DDevice9* dev)
+	// TEXTUREFACTOR for screen_base_restore.
+	static DWORD screen_base_stage0(IDirect3DDevice9* dev)
 	{
 		DWORD saved = 0xFFFFFFFFu;
 		dev->GetRenderState(D3DRS_TEXTUREFACTOR, &saved);
-		const float b = std::clamp(shared::common::config::get().pipboy.screen_glass_brightness, 0.0f, 1.0f);
-		auto u8 = [](float v) { return static_cast<DWORD>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
-		dev->SetRenderState(D3DRS_TEXTUREFACTOR, D3DCOLOR_ARGB(255, u8(b * 0.8f), u8(b), u8(b * 0.85f)));
+		dev->SetRenderState(D3DRS_TEXTUREFACTOR, D3DCOLOR_ARGB(255, 0, 0, 0));
 		dev->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_TFACTOR);
 
 		remix_protocol::Payload p;
-		p.modifier = remix_protocol::encode_slot_roles(0, remix_protocol::kSlotAbsent);
-		p.gloss = remix_protocol::float_bits(std::clamp(shared::common::config::get().pipboy.screen_glass_gloss,
-			kGlassGlossMin, kGlassGlossMax));
+		p.modifier = remix_protocol::encode_slot_roles(0, remix_protocol::kSlotAbsent) |
+			remix_protocol::encode_metallic(1.0f);
+		p.gloss = remix_protocol::float_bits(kBareGloss);
 		remix_protocol::submit(dev, p);
 		return saved;
 	}
 
-	static void screen_glass_restore(IDirect3DDevice9* dev, DWORD saved_tfactor)
+	static void screen_base_restore(IDirect3DDevice9* dev, DWORD saved_tfactor)
 	{
 		dev->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_CURRENT);
 		dev->SetRenderState(D3DRS_TEXTUREFACTOR, saved_tfactor);
 	}
 
-	// Binds the screen mesh with smooth normals (see above) for a glass or
+	// Binds the screen mesh with smooth normals (see above) for a base or
 	// contents draw. The first few builds are logged, and the first refusal
 	// of each pass.
 	static game::vs_expand::Bind bind_screen_normals(IDirect3DDevice9* dev, const game::api::DrawDesc& draw,
@@ -544,7 +535,7 @@ namespace comp
 		{
 			s_built_logs++;
 			shared::common::log("PipBoy", std::format(
-				"screen glass: smooth normals for {} verts ({} faces) -- {} welded positions, crease {:.0f} deg, "
+				"screen: smooth normals for {} verts ({} faces) -- {} welded positions, crease {:.0f} deg, "
 				"max bend {:.1f} deg between a vertex normal and its own faces",
 				info.verts, info.faces, info.welded, game::vs_expand::kSmoothCreaseDeg, info.max_bend_deg),
 				shared::common::LOG_TYPE::LOG_TYPE_STATUS);
@@ -553,7 +544,7 @@ namespace comp
 		{
 			s_refusal_logged[contents ? 1 : 0] = true;
 			shared::common::log("PipBoy", std::format("screen {}: no smooth normals ({}) -- this pass keeps flat face "
-				"normals", contents ? "contents" : "glass", reject ? reject : "?"), shared::common::LOG_TYPE::LOG_TYPE_WARN);
+				"normals", contents ? "contents" : "base", reject ? reject : "?"), shared::common::LOG_TYPE::LOG_TYPE_WARN);
 		}
 		return b;
 	}
@@ -646,7 +637,7 @@ namespace comp
 
 		// The Pip-Boy's FX, or a D3D9-only albedo: the D3D9 expander route.
 		game::traced::note_d3d9(route, d3d9_list ? d3d9_list : "pipboy");
-		// The game's mesh, before bind_expanded swaps in a copy (screen glass).
+		// The game's mesh, before bind_expanded swaps in a copy (screen base).
 		const ScreenMesh mesh = { ffp.stream_vb(0), ffp.stream_offset(0), base, skip, count };
 		// ParticleSubTex: the flipbook copy, or the game's own draw if the
 		// expander can't build it.
@@ -680,22 +671,22 @@ namespace comp
 		if (ffp.cur_decl_has_color())
 			dev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
 		// The screen's contents: emitted, at [PipBoy] ScreenEmissive; its
-		// opaque base passes: dark glossy glass (see is_pipboy_screen_contents).
+		// opaque base passes: a black emitter (see is_pipboy_screen_contents).
 		const bool screen = unlit && !d3d9_list && is_pipboy_screen_contents(dev, ffp, psmap);
 		if (screen)
 		{
 			s_screen_mesh = mesh;
 			push_world_ui_emissive();
 		}
-		const bool glass = unlit && !screen && !d3d9_list && is_pipboy_screen_glass(dev, ffp, psmap, mesh);
-		// NoLightUv: the screen mesh with smooth normals (glass and contents).
+		const bool base_pass = unlit && !screen && !d3d9_list && is_pipboy_screen_base(dev, ffp, psmap, mesh);
+		// NoLightUv: the screen mesh with smooth normals (base and contents).
 		// Otherwise out = tex * COLOR * MaterialColor, but stage 0 modulates
 		// the texture by one of them only: a MaterialColor that is not white
 		// is folded into the COLOR of a copy, else the game's vertices are
 		// drawn as they are.
 		if (unlit)
 		{
-			if (screen || glass) b = bind_screen_normals(dev, api, screen);
+			if (screen || base_pass) b = bind_screen_normals(dev, api, screen);
 			if (b != game::vs_expand::Bind::Bound) b = game::vs_expand::bind_expanded(dev, xd, psmap, base, skip, count);
 		}
 		const bool bound = b == game::vs_expand::Bind::Bound;
@@ -704,12 +695,12 @@ namespace comp
 			: screen ? remix_protocol::category_mask(remix_protocol::CategoryBit::WorldUI)
 			: 0u);
 		const DWORD saved_tfactor = screen ? screen_emissive_stage0(dev)
-			: glass ? screen_glass_stage0(dev) : 0u;
+			: base_pass ? screen_base_stage0(dev) : 0u;
 
 		hr = draw(bound);
 
 		if (screen) screen_emissive_restore(dev, saved_tfactor);
-		else if (glass) screen_glass_restore(dev, saved_tfactor);
+		else if (base_pass) screen_base_restore(dev, saved_tfactor);
 		if (bound) game::vs_expand::unbind(dev);
 		ffp.restore_textures(dev);
 		return route;
