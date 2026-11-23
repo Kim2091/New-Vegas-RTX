@@ -241,8 +241,6 @@ namespace shared::common
 
 		// [PipBoy]
 		pipboy.screen_emissive = std::clamp(get_float("PipBoy", "ScreenEmissive", 6.0f), 0.0f, 16.0f);
-		pipboy.screen_glass_brightness = std::clamp(get_float("PipBoy", "ScreenGlassBrightness", 0.0f), 0.0f, 1.0f);
-		pipboy.screen_glass_gloss = std::clamp(get_float("PipBoy", "ScreenGlassGloss", 10.0f), 10.0f, 1000.0f);
 
 		// [Hair]
 		hair.brightness = std::clamp(get_float("Hair", "Brightness", 1.0f), 1.0f, 4.0f);
@@ -373,8 +371,7 @@ namespace shared::common
 		log("Config", std::format("MenuBackground: LiveBackground={} SkipTint={} KeepDuringClose={} RedirectMode={}",
 			menu_bg.live_background ? 1 : 0, menu_bg.skip_tint ? 1 : 0, menu_bg.keep_during_close ? 1 : 0,
 			menu_bg.redirect_mode));
-		log("Config", std::format("PipBoy: ScreenEmissive={:.2f} ScreenGlassBrightness={:.2f} ScreenGlassGloss={:.0f}",
-			pipboy.screen_emissive, pipboy.screen_glass_brightness, pipboy.screen_glass_gloss));
+		log("Config", std::format("PipBoy: ScreenEmissive={:.2f}", pipboy.screen_emissive));
 		log("Config", std::format("Hair: Brightness={:.2f}", hair.brightness));
 		log("Config", std::format("VATS: Enabled={} SampleRadius={:.1f} SampleCount={}",
 			vats.enabled ? 1 : 0, vats.sample_radius, vats.sample_count));

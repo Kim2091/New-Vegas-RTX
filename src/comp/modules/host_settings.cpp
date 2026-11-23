@@ -767,14 +767,6 @@ namespace comp::host_settings
 				"How brightly the Pip-Boy screen emits its contents (the interface it shows), in the runtime's "
 				"emissive-intensity units, so it stays readable in sunlight or under a lamp. Above 4 needs a runtime "
 				"with rtx.worldSpaceUiEmissiveIntensity. 0 = the contents are not drawn.");
-			add_float(P, "PipBoy", "ScreenGlassBrightness", "Screen glass brightness", L,
-				&c.pipboy.screen_glass_brightness, 0.0f, 0.0f, 1.0f, 0.01,
-				"Albedo of the screen glass behind the contents, as a fraction of its texture. Low = dark CRT glass "
-				"(glossy, non-metallic) that sun and sky can't wash out behind the text; 1 = the game's grey.");
-			add_float(P, "PipBoy", "ScreenGlassGloss", "Screen glass gloss", L,
-				&c.pipboy.screen_glass_gloss, 10.0f, 10.0f, 1000.0f, 10.0,
-				"How glossy the screen glass is (a Blinn-Phong exponent). Higher = a sharper, mirror-like reflection "
-				"of sky and sun (1000 = roughness 0.21); lower = a softer sheen (200 = 0.32, 10 = 0.64).");
 
 			// ---- [Hair] ----
 			add_float(P, "Hair", "Brightness", "Hair brightness", L, &c.hair.brightness, 1.0f, 1.0f, 4.0f, 0.05,
