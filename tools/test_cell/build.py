@@ -73,7 +73,8 @@ class Context:
         self.meshes = {}  # name -> game path
         self.statics = {}  # name -> form ID
         self.layout = {"plugin": PLUGIN, "units_per_m": UNITS_PER_M, "cells": {}, "targets": [], "patches": [],
-                       "pads": [], "containers": [], "lights": [], "materials": [], "markers": {}}
+                       "pads": [], "containers": [], "lights": [], "materials": [], "markers": {},
+                       "ground": []}
         self.cells = {}  # editor ID -> tes4.Cell
         self.tag = 0
 
@@ -252,6 +253,8 @@ def main(argv=None) -> int:
     ap.add_argument("--game", required=True, help="the Fallout New Vegas folder (its Data\\FalloutNV.esm is read)")
     ap.add_argument("--out", default=os.path.join("build", "test_cell"), help="the MO2 mod folder to write")
     ap.add_argument("--spike", action="store_true", help="write only the one-cell spike")
+    ap.add_argument("--no-diagnostics", action="store_true",
+                    help="leave the script's console and testcell.log diagnostics out")
     ap.add_argument("--no-collision", action="store_true",
                     help="write every mesh without its own Havok collision (nothing stops the player or bullets)")
     args = ap.parse_args(argv)
@@ -267,7 +270,7 @@ def main(argv=None) -> int:
         import scripts
         layout_range.build(ctx)
         layout_tone.build(ctx)
-        scripts.write(ctx)
+        scripts.write(ctx, diagnostics=not args.no_diagnostics)
         remix_mod.write(ctx)
     write_file(os.path.join(out, PLUGIN), ctx.writer.build())
     ctx.layout["textures"] = {k: {"path": v["path"], "hash": v["hash"]} for k, v in ctx.textures.items()}
