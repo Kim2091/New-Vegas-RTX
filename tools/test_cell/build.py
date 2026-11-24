@@ -80,6 +80,7 @@ class Context:
 
     def texture(self, name: str, image: np.ndarray, tagged: bool = True) -> str:
         """Writes a texture once and returns its game path. Tagged textures carry a unique alpha tag."""
+        name = safe(name)
         if name in self.textures:
             return self.textures[name]["path"]
         if tagged:
@@ -92,7 +93,7 @@ class Context:
         return path
 
     def texture_hash(self, name: str) -> str:
-        return self.textures[name]["hash"]
+        return self.textures[safe(name)]["hash"]
 
     def flat_normal(self, gloss: bool) -> str:
         """A flat normal map; its alpha is the specular mask (255 with gloss, 0 without)."""
@@ -100,6 +101,7 @@ class Context:
         return self.texture(name, dds_write.solid(4, 4, (128, 128, 255), 255 if gloss else 0), tagged=False)
 
     def mesh(self, name: str, parts: list, collision=None) -> str:
+        name = safe(name)
         if name in self.meshes:
             return self.meshes[name]
         rel = os.path.join("meshes", "NVRTX", "TestCell", name + ".nif")
@@ -114,12 +116,13 @@ class Context:
 
     def static(self, name: str, parts: list, size, collision: bool = True) -> int:
         """A STAT of these parts; `size` is the full extent (x, y, z) in game units, centered on the origin."""
+        name = safe(name)
         if name in self.statics:
             return self.statics[name]
         half = tuple(s / 2 for s in size)
         model = self.mesh(name, parts, half if collision else None)
         form = self.ids.new("STAT:" + name)
-        self.writer.add(tes4.stat(form, "NVRTX" + name, model, bounds(half)))
+        self.writer.add(tes4.stat(form, edid(name), model, bounds(half)))
         self.statics[name] = form
         return form
 
@@ -160,6 +163,18 @@ class Context:
         else:
             cell.temporary.append(rec)
         return form
+
+
+def safe(name: str) -> str:
+    """A file-name-safe form of an asset name: signs and percent spelled out, anything else not alphanumeric an
+    underscore."""
+    name = name.replace("+", "p").replace("-", "m").replace("%", "pct")
+    return "".join(c if c.isalnum() else "_" for c in name)
+
+
+def edid(name: str) -> str:
+    """An EditorID: letters and digits only."""
+    return "NVRTX" + "".join(c for c in safe(name) if c.isalnum())
 
 
 def fid(form_id: int) -> str:
