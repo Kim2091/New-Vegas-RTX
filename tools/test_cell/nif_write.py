@@ -3,8 +3,9 @@
 Each file is a BSFadeNode root over one or more NiTriShape parts (positions, normals, tangents and bitangents inline,
 one UV set, no vertex colors), each with a NiMaterialProperty, a BSShaderPPLightingProperty and a BSShaderTextureSet
 (diffuse, normal, optional glow). An optional static box collision hangs on the root: bhkCollisionObject >
-bhkRigidBody > bhkBoxShape, with a BSXFlags (havok) extra data. Block layouts were measured against the game's own
-files by size and field values; nothing is taken from nif.xml.
+bhkRigidBody > bhkBoxShape, with a BSXFlags (havok) extra data, in the game's block order (shape, body, collision
+object). Block layouts were measured against the game's own files by size and field values; nothing is taken from
+nif.xml.
 
 Primitives: box, single-sided panel and UV sphere, all centered on their origin.
 """
@@ -33,7 +34,7 @@ MOTION_FIXED = 7
 DEACTIVATOR_SPATIAL = 2
 SOLVER_DEACTIVATION_OFF = 1
 QUALITY_FIXED = 1
-BOX_RADIUS = 0.05  # Havok units
+BOX_RADIUS = 0.1  # Havok units, as vanilla boxes
 
 
 @dataclass
@@ -225,11 +226,11 @@ def _rigid_body(shape: int) -> bytes:
     out += struct.pack("<IB3x", 0, 1)  # unused, broadphase type (AABB), unused
     out += struct.pack("<III", 0, 0, 0x80000000)  # cinfo property: data, size, capacity and flags
     out += struct.pack("<BBH", 1, 0, 0xFFFF)  # collision response, unused, process contact callback delay
-    out += struct.pack("<I", 0)  # unused
+    out += struct.pack("<I", 0x80000000)  # unknown, as vanilla fixed bodies
     out += filt  # havok filter copy
     out += struct.pack("<I", 0)  # unused
     out += struct.pack("<BBH", 1, 0, 0xFFFF)
-    out += struct.pack("<I", 0)  # unused
+    out += struct.pack("<I", 2)  # unknown, as vanilla fixed bodies
     out += struct.pack("<4f", 0.0, 0.0, 0.0, 0.0)  # translation
     out += struct.pack("<4f", 0.0, 0.0, 0.0, 1.0)  # rotation quaternion (x, y, z, w)
     out += struct.pack("<4f", 0.0, 0.0, 0.0, 0.0)  # linear velocity
@@ -237,9 +238,9 @@ def _rigid_body(shape: int) -> bytes:
     out += bytes(48)  # inertia tensor
     out += struct.pack("<4f", 0.0, 0.0, 0.0, 0.0)  # center of mass
     out += struct.pack("<f", 0.0)  # mass
-    out += struct.pack("<7f", 0.1, 0.05, 0.5, 0.4, 1068.0, 31.57, 0.1)  # damping, friction, restitution, limits
+    out += struct.pack("<7f", 0.1, 0.05, 0.5, 0.4, 1068.0, 31.57, 0.15)  # damping, friction, restitution, limits
     out += struct.pack("<4B", MOTION_FIXED, DEACTIVATOR_SPATIAL, SOLVER_DEACTIVATION_OFF, QUALITY_FIXED)
-    out += bytes(12)  # unused
+    out += struct.pack("<III", 0, 0, 3)  # unknown, as vanilla fixed bodies
     out += struct.pack("<II", 0, 0)  # constraints, body flags
     return bytes(out)
 
@@ -251,13 +252,21 @@ def _box_shape(half_extents) -> bytes:
 
 def write_nif(parts: list, collision_half_extents=None) -> bytes:
     """A NIF of these parts under a BSFadeNode root; with `collision_half_extents` (game units) a static box
-    collision centered on the origin."""
+    collision centered on the origin.
+
+    Block order follows the game's own files: the root, BSXFlags, then the Havok chain with every block after the
+    ones it links to (bhkBoxShape, bhkRigidBody, bhkCollisionObject), then the shapes. The engine sets up Havok
+    objects in file order, so a body before its shape reads a null shape."""
     blocks = _Blocks()
     strings = ["Scene Root"]
     root = blocks.add("BSFadeNode")
     bsx = blocks.add("BSXFlags", struct.pack("<iI", 1, BSX_HAVOK)) if collision_half_extents else -1
+    collision = -1
     if collision_half_extents:
         strings.append("BSX")
+        box_shape = blocks.add("bhkBoxShape", _box_shape(collision_half_extents))
+        body = blocks.add("bhkRigidBody", _rigid_body(box_shape))
+        collision = blocks.add("bhkCollisionObject", struct.pack("<iHi", root, 1, body))
     shapes = []
     for part in parts:
         strings.append(part.name)
@@ -274,13 +283,6 @@ def write_nif(parts: list, collision_half_extents=None) -> bytes:
         data = blocks.add("NiTriShapeData", _tri_shape_data(part.mesh))
         blocks.set(shape, _av_object(name, (), (mat, shader), -1) + struct.pack("<iiIiB", data, -1, 0, 0, 0))
         shapes.append(shape)
-    collision = -1
-    if collision_half_extents:
-        collision = blocks.add("bhkCollisionObject")
-        body = blocks.add("bhkRigidBody")
-        shape = blocks.add("bhkBoxShape", _box_shape(collision_half_extents))
-        blocks.set(body, _rigid_body(shape))
-        blocks.set(collision, struct.pack("<iHi", root, 1, body))
     extras = (bsx,) if bsx >= 0 else ()
     blocks.set(root, _av_object(0, extras, (), collision) + struct.pack("<I", len(shapes)) +
                b"".join(struct.pack("<i", s) for s in shapes) + struct.pack("<I", 0))

@@ -32,7 +32,9 @@ python tools\test_cell\selftest.py --game "C:\Games\Fallout New Vegas"
 `build.py` prints a summary line with the counts of records, references, meshes,
 textures and `mat_` overrides. `--spike` writes only one small room (a floor, a red
 block, an 18% gray panel and two lights) for checking a new machine or engine
-setup quickly. The output folder is emptied on every build (it holds a marker
+setup quickly. `--no-collision` writes every mesh without its own Havok collision, so
+the cell loads even if that part fails on some setup (nothing then stops the player
+or bullets). The output folder is emptied on every build (it holds a marker
 file; a folder without one is refused).
 
 The output is an MO2 mod folder:

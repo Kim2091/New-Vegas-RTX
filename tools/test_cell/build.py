@@ -61,7 +61,8 @@ def m(x: float) -> float:
 class Context:
     """Everything one build writes: the plugin, the meshes, the textures and the layout data."""
 
-    def __init__(self, game: str, out: str):
+    def __init__(self, game: str, out: str, collision: bool = True):
+        self.collision = collision
         self.out = out
         self.master_path = os.path.join(game, "Data", MASTER)
         self.vanilla = load_vanilla(self.master_path)
@@ -105,7 +106,7 @@ class Context:
         if name in self.meshes:
             return self.meshes[name]
         rel = os.path.join("meshes", "NVRTX", "TestCell", name + ".nif")
-        write_file(os.path.join(self.out, rel), nif_write.write_nif(parts, collision))
+        write_file(os.path.join(self.out, rel), nif_write.write_nif(parts, collision if self.collision else None))
         self.meshes[name] = MESH_DIR + "\\" + name + ".nif"
         return self.meshes[name]
 
@@ -251,10 +252,12 @@ def main(argv=None) -> int:
     ap.add_argument("--game", required=True, help="the Fallout New Vegas folder (its Data\\FalloutNV.esm is read)")
     ap.add_argument("--out", default=os.path.join("build", "test_cell"), help="the MO2 mod folder to write")
     ap.add_argument("--spike", action="store_true", help="write only the one-cell spike")
+    ap.add_argument("--no-collision", action="store_true",
+                    help="write every mesh without its own Havok collision (nothing stops the player or bullets)")
     args = ap.parse_args(argv)
     out = os.path.abspath(args.out)
     prepare_out(out)
-    ctx = Context(args.game, out)
+    ctx = Context(args.game, out, collision=not args.no_collision)
     if args.spike:
         build_spike(ctx)
     else:

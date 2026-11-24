@@ -5,7 +5,8 @@ FalloutNV.esm.
     python tools/test_cell/selftest.py --game "<Fallout New Vegas folder>"
 
 Checks: generated fixed-size subrecords have the vanilla size for their record type; every NIF reads back with the
-block, vertex and triangle counts written and the vanilla sizes of its fixed blocks; DDS headers parse; the chart
+block, vertex and triangle counts written and the vanilla sizes of its fixed blocks; every NIF link points to a block
+of the right type, in the game's block order; the Havok chain matches the game's fixed box chains field by field; DDS headers parse; the chart
 conversion reproduces gray for neutral input; two builds are byte-identical; the script's blocks balance; the Remix
 mod has one material and one ownership file per material.
 """
@@ -199,6 +200,155 @@ class Writers(unittest.TestCase):
         block, sub_block = tes4.interior_block(cform)
         self.assertEqual(refs[0][1][1][1], struct.pack("<i", block))
         self.assertEqual(refs[0][1][2][1], struct.pack("<i", sub_block))
+
+
+def block_offsets(data: bytes):
+    """(kinds, block bytes) of a NIF, as read_nif, for link checks."""
+    kinds, blocks, _, _ = read_nif(data)
+    return kinds, blocks
+
+
+def av_links(block: bytes):
+    """(extras, controller, properties, collision, end offset) of a NiAVObject (20.2.0.7, BS 34)."""
+    p = 4
+    n = struct.unpack_from("<I", block, p)[0]
+    extras = list(struct.unpack_from(f"<{n}i", block, p + 4))
+    p += 4 + 4 * n
+    controller = struct.unpack_from("<i", block, p)[0]
+    p += 4 + 4 + 12 + 36 + 4   # controller, flags, translation, rotation, scale
+    n = struct.unpack_from("<I", block, p)[0]
+    props = list(struct.unpack_from(f"<{n}i", block, p + 4))
+    p += 4 + 4 * n
+    collision = struct.unpack_from("<i", block, p)[0]
+    return extras, controller, props, collision, p + 4
+
+
+def collision_chain(kinds, blocks):
+    """(root, collision object, body, shape) indices of the root's Havok chain, or None."""
+    _, _, _, co, _ = av_links(blocks[0])
+    if co < 0:
+        return None
+    target, flags, body = struct.unpack_from("<iHi", blocks[co], 0)
+    shape = struct.unpack_from("<i", blocks[body], 0)[0]
+    return 0, co, body, shape
+
+
+# Fields of a fixed bhkRigidBody that carry meaning (offset, length); the rest are unused bytes the game's files fill
+# with leftovers (pointers, padding) and the block index of the shape.
+RIGID_BODY_FIELDS = [(4, 4), (12, 1), (16, 12), (28, 1), (30, 2), (32, 4), (36, 4), (44, 4), (48, 4), (52, 12),
+                     (68, 16), (84, 32), (116, 48), (164, 12), (180, 36), (224, 12)]
+BOX_SHAPE_FIELDS = [(0, 4), (4, 4)]
+
+
+class CollisionLinks(unittest.TestCase):
+    def test_every_link_points_to_the_right_block_type(self):
+        parts = [nif_write.Part("a", nif_write.box(10, 20, 30), "t.dds", "n.dds"),
+                 nif_write.Part("b", nif_write.panel(4, 4), "t.dds", "n.dds", glow="g.dds")]
+        kinds, blocks = block_offsets(nif_write.write_nif(parts, (5, 10, 15)))
+        extras, controller, props, co, end = av_links(blocks[0])
+        self.assertEqual([kinds[e] for e in extras], ["BSXFlags"])
+        self.assertEqual(struct.unpack_from("<iI", blocks[extras[0]], 0), (1, nif_write.BSX_HAVOK))
+        self.assertEqual((controller, props), (-1, []))
+        self.assertEqual(kinds[co], "bhkCollisionObject")
+        n = struct.unpack_from("<I", blocks[0], end)[0]
+        children = struct.unpack_from(f"<{n}i", blocks[0], end + 4)
+        self.assertEqual([kinds[c] for c in children], ["NiTriShape"] * len(parts))
+        root, co, body, shape = collision_chain(kinds, blocks)
+        target, flags, _ = struct.unpack_from("<iHi", blocks[co], 0)
+        self.assertEqual((target, flags), (root, 1))
+        self.assertEqual((kinds[body], kinds[shape]), ("bhkRigidBody", "bhkBoxShape"))
+        # The game's files always list a Havok block after the blocks it links to.
+        self.assertLess(shape, body)
+        self.assertLess(body, co)
+        self.assertLess(co, min(children))
+        for c in children:
+            _, ctrl, props, coll, end = av_links(blocks[c])
+            self.assertEqual((ctrl, coll), (-1, -1))
+            self.assertEqual(sorted(kinds[p] for p in props), ["BSShaderPPLightingProperty", "NiMaterialProperty"])
+            data, skin = struct.unpack_from("<ii", blocks[c], end)
+            self.assertEqual((kinds[data], skin), ("NiTriShapeData", -1))
+            shader = next(p for p in props if kinds[p] == "BSShaderPPLightingProperty")
+            texset = struct.unpack_from("<i", blocks[shader], 34)[0]
+            self.assertEqual(kinds[texset], "BSShaderTextureSet")
+
+
+def read_bsa_files(path: str, prefix: str):
+    """Yields (name, bytes) of the files under `prefix` in a version 104 BSA (zlib-compressed or not)."""
+    import zlib
+    with open(path, "rb") as f:
+        data = f.read()
+    magic, version, folder_off, flags, nfold, nfile, len_fold, len_name, _ = struct.unpack_from("<4s8I", data, 0)
+    assert magic == b"BSA\0" and version == 104
+    names_at = folder_off + nfold * 16 + nfold + len_fold + nfile * 16
+    names = data[names_at:names_at + len_name].split(b"\0")
+    p = folder_off + nfold * 16
+    ni = 0
+    for i in range(nfold):
+        count = struct.unpack_from("<I", data, folder_off + i * 16 + 8)[0]
+        n = data[p]
+        folder = data[p + 1:p + n].decode("cp1252").lower()
+        p += 1 + n
+        for _ in range(count):
+            size, off = struct.unpack_from("<II", data, p + 8)
+            p += 16
+            name = folder + "\\" + names[ni].decode("cp1252").lower()
+            ni += 1
+            if not name.startswith(prefix):
+                continue
+            compressed = bool(flags & 4) ^ bool(size & 0x40000000)
+            raw = data[off:off + (size & 0x3FFFFFFF)]
+            if flags & 0x100:
+                raw = raw[1 + raw[0]:]
+            yield name, zlib.decompress(raw[4:]) if compressed else raw
+
+
+@unittest.skipUnless(GAME, "needs --game or NVRTX_GAME")
+class VanillaCollision(unittest.TestCase):
+    """The generated chain against the fixed box chains (bhkCollisionObject > bhkRigidBody > bhkBoxShape, motion
+    system fixed) of the game's own meshes, field by field."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.vanilla = []
+        bsa = os.path.join(GAME, "Data", "Fallout - Meshes.bsa")
+        for name, data in read_bsa_files(bsa, "meshes\\clutter"):
+            if not name.endswith(".nif"):
+                continue
+            try:
+                kinds, blocks = block_offsets(data)
+                chain = collision_chain(kinds, blocks)
+            except Exception:
+                continue
+            if not chain or kinds[chain[2]] != "bhkRigidBody" or kinds[chain[3]] != "bhkBoxShape":
+                continue
+            if blocks[chain[2]][212] != nif_write.MOTION_FIXED:
+                continue
+            cls.vanilla.append((name, kinds, blocks, chain))
+
+    def test_found_vanilla_chains(self):
+        self.assertGreaterEqual(len(self.vanilla), 3)
+
+    def test_chain_matches_vanilla_field_by_field(self):
+        kinds, blocks = block_offsets(nif_write.write_nif(
+            [nif_write.Part("a", nif_write.box(70, 70, 70), "t.dds", "n.dds")], (35, 35, 35)))
+        root, co, body, shape = collision_chain(kinds, blocks)
+        for name, vk, vb, (vroot, vco, vbody, vshape) in self.vanilla:
+            # Block order and link targets.
+            self.assertLess(vshape, vbody, name)
+            self.assertLess(vbody, vco, name)
+            self.assertEqual(vk[struct.unpack_from("<i", vb[vco], 0)[0]], vk[0], name)
+        self.assertEqual(kinds[struct.unpack_from("<i", blocks[co], 0)[0]], kinds[0])
+        # bhkCollisionObject flags.
+        self.assertIn(blocks[co][4:6], {vb[vco][4:6] for _, _, vb, (_, vco, _, _) in self.vanilla})
+        # BSXFlags value.
+        vbsx = {struct.unpack_from("<I", vb[vk.index("BSXFlags")], 4)[0] for _, vk, vb, _ in self.vanilla}
+        self.assertIn(struct.unpack_from("<I", blocks[kinds.index("BSXFlags")], 4)[0], vbsx)
+        for off, n in RIGID_BODY_FIELDS:
+            values = {vb[vbody][off:off + n] for _, _, vb, (_, _, vbody, _) in self.vanilla}
+            self.assertIn(blocks[body][off:off + n], values, f"bhkRigidBody bytes {off}..{off + n}")
+        for off, n in BOX_SHAPE_FIELDS:
+            values = {vb[vshape][off:off + n] for _, _, vb, (_, _, _, vshape) in self.vanilla}
+            self.assertIn(blocks[shape][off:off + n], values, f"bhkBoxShape bytes {off}..{off + n}")
 
 
 class AimReport(unittest.TestCase):
