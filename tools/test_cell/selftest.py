@@ -13,6 +13,7 @@ mod has one material and one ownership file per material.
 
 import collections
 import json
+import math
 import os
 import re
 import shutil
@@ -39,7 +40,7 @@ if __name__ == "__main__" and "--game" in sys.argv:
 # Subrecords whose size is fixed for a record type (strings and lists are left out).
 FIXED = {
     b"STAT": {b"OBND"}, b"CONT": {b"OBND", b"DATA"}, b"ACTI": {b"OBND"}, b"LIGH": {b"OBND", b"DATA", b"FNAM"},
-    b"CELL": {b"DATA", b"XCLL", b"XCLC", b"LTMP", b"LNAM"},
+    b"CELL": {b"DATA", b"XCLL", b"XCLC", b"LTMP", b"LNAM", b"XCLW"},
     b"WRLD": {b"CNAM", b"NAM2", b"NAM3", b"NAM4", b"DNAM", b"MNAM", b"ONAM", b"INAM", b"DATA", b"NAM0", b"NAM9",
               b"NNAM"},
     b"REFR": {b"NAME", b"DATA", b"XSCL"},
@@ -500,6 +501,40 @@ class Build(unittest.TestCase):
                                   r"proj|cm|impacts|m_yard|m_bench|m_compass|w_clear|plugin)\}")
         for ref in re.findall(r'GetFormFromMod "NVRTXDevTestCell.esp" "([0-9A-F]{6})"', text):
             self.assertTrue(any((r.form_id & 0xFFFFFF) == int(ref, 16) for r, _ in self.plugin.records), ref)
+
+    def ground_top(self, x, y):
+        tops = [g["top"] for g in self.layout["ground"]
+                if g["rect"][0] <= x <= g["rect"][1] and g["rect"][2] <= y <= g["rect"][3]]
+        return min(tops) if tops else None
+
+    def test_ground_covers_every_target(self):
+        for t in self.layout["targets"]:
+            x, y, z = t["center"]
+            top = self.ground_top(x, y)
+            self.assertIsNotNone(top, t["name"])
+            size = t["size_m"] * self.layout["units_per_m"]
+            self.assertLess(top, z - size / 2 - size * 0.06, f"{t['name']}: the face or its ledge reaches the ground")
+
+    def test_lines_of_sight_clear_the_ground(self):
+        for t in self.layout["targets"]:
+            o, c = t["origin"][:2] + [t["origin"][2] if len(t["origin"]) > 2 else 0.0], t["center"]
+            for i in range(1, 400):
+                f = i / 400
+                p = [a + (b - a) * f for a, b in zip(o, c)]
+                if math.hypot(p[0] - o[0], p[1] - o[1]) < 3.5 * self.layout["units_per_m"]:
+                    continue   # the bench's own floor and rail
+                top = self.ground_top(p[0], p[1])
+                if top is not None:
+                    self.assertGreater(p[2], top + 5.0, f"{t['name']}: the line of sight hits the ground at {p}")
+
+    def test_no_water(self):
+        for rec, _ in self.plugin.records:
+            if rec.type == b"CELL":
+                self.assertEqual(rec.get(b"DATA").data[0] & 0x02, 0, rec.editor_id)
+                if not rec.flags & tes4.FLAG_PERSISTENT:
+                    self.assertEqual(struct.unpack("<f", rec.get(b"XCLW").data)[0], tes4.NO_WATER_HEIGHT)
+            if rec.type == b"WRLD":
+                self.assertEqual(struct.unpack("<ff", rec.get(b"DNAM").data)[1], tes4.NO_WATER_HEIGHT)
 
     def test_layout(self):
         self.assertEqual(len([t for t in self.layout["targets"] if t["lane"] == "main"]), 10)

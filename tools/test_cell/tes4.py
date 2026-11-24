@@ -363,6 +363,8 @@ def ligh(form_id: int, edid: str, radius: int, color, flags: int = LIGHT_DYNAMIC
 
 
 CELL_INTERIOR = 0x01
+# XCLW of a cell without water, as vanilla interiors carry it. Without XCLW the engine puts water at height 0.
+NO_WATER_HEIGHT = -2147483648.0
 CELL_HAS_WATER = 0x02
 CELL_BEHAVE_EXTERIOR = 0x80
 
@@ -376,19 +378,22 @@ def xcll(ambient, directional, fog_color=(0, 0, 0), fog_near=0.0, fog_far=100000
 
 
 def interior_cell(form_id: int, edid: str, name: str, ambient, directional, fog_far: float = 200000.0) -> Record:
-    """An interior cell lit by its own XCLL alone: no lighting template (LTMP 0) and nothing inherited (LNAM 0)."""
+    """An interior cell lit by its own XCLL alone: no lighting template (LTMP 0), nothing inherited (LNAM 0) and no
+    water (no has-water flag, XCLW at the no-water height)."""
     return Record(b"CELL", 0, form_id, [
         sub(b"EDID", zstring(edid)), sub(b"FULL", zstring(name)), sub(b"DATA", bytes([CELL_INTERIOR])),
         xcll(ambient, directional, fog_far=fog_far, clip=fog_far), sub(b"LTMP", struct.pack("<I", 0)),
-        sub(b"LNAM", struct.pack("<I", 0))])
+        sub(b"LNAM", struct.pack("<I", 0)), sub(b"XCLW", struct.pack("<f", NO_WATER_HEIGHT))])
 
 
 def exterior_cell(form_id: int, edid: str, name: str, x: int, y: int) -> Record:
-    """XCLC: grid X, grid Y and the land-hide flags (none)."""
+    """XCLC: grid X, grid Y and the land-hide flags (none). No water: no has-water flag, XCLW at the no-water
+    height."""
     subs = [sub(b"EDID", zstring(edid))] if edid else []
     if name:
         subs.append(sub(b"FULL", zstring(name)))
-    subs += [sub(b"DATA", bytes([0])), sub(b"XCLC", struct.pack("<iiI", x, y, 0))]
+    subs += [sub(b"DATA", bytes([0])), sub(b"XCLC", struct.pack("<iiI", x, y, 0)),
+             sub(b"XCLW", struct.pack("<f", NO_WATER_HEIGHT))]
     return Record(b"CELL", 0, form_id, subs)
 
 

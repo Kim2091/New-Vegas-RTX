@@ -74,7 +74,7 @@ class Yard:
         water = ctx.vanilla["Water"][0]
         imgs = ctx.vanilla["ImageSpace"][0]
         wrec = tes4.wrld(world_form, YARD_WORLD, "NVRTX Test Yard", climate, water, imgs, ((-1, -1), (1, 1)),
-                         tes4.WORLD_SMALL | tes4.WORLD_NO_FAST_TRAVEL | tes4.WORLD_NO_LOD_WATER, -4096.0)
+                         tes4.WORLD_SMALL | tes4.WORLD_NO_FAST_TRAVEL | tes4.WORLD_NO_LOD_WATER, tes4.NO_WATER_HEIGHT)
         self.world = tes4.World(wrec, pcell)
         ctx.writer.worlds.append(self.world)
         cform = ids.new("CELL:" + YARD_CELL)

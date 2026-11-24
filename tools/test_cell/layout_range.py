@@ -28,6 +28,7 @@ BAR_MRAD = {"main": 0.25, "off-axis": 0.5, "compass": 0.5}
 TARGET_HEIGHT = m(1.5)  # target centers above the floor
 FACE_TEXTURE = 1024
 FLOOR_GRAY = 0.18
+GROUND_GRAY = 0.18
 
 # The item hall's containers: (key, label). The script fills each from the loaded forms.
 CATEGORIES = [
@@ -99,6 +100,12 @@ def bench_plate_image() -> np.ndarray:
         img[40 + i, 256 - i:256 + i, 0:3] = (230, 230, 230)
     glyphs.draw_text(img, "FACE +Y", 170, 6, 4, (230, 230, 230))
     return img
+
+
+def main_target_height(distance_m: float) -> float:
+    """A main lane target's center height: 1.5 m, or higher where the face and its ledge would reach the ground."""
+    size = m(distance_m * TARGET_SIZE_MRAD / 1000.0)
+    return max(TARGET_HEIGHT, size / 2 + size * 0.08 + 20.0)
 
 
 def los_frame(origin, center):
@@ -191,7 +198,7 @@ def build(ctx):
             "origin": list(origin), "rot_z_deg": rot_z, "bar_mrad": BAR_MRAD[lane]})
 
     for d in MAIN_DISTANCES_M:
-        target(f"main {d}", "main", (0.0, 0.0, TARGET_HEIGHT), (0.0, m(d), TARGET_HEIGHT), d, 0.0)
+        target(f"main {d}", "main", (0.0, 0.0, TARGET_HEIGHT), (0.0, m(d), main_target_height(d)), d, 0.0)
     d = m(OFF_AXIS_DISTANCE_M)
     for deg in OFF_AXIS_DEGREES:
         a = math.radians(deg)
@@ -207,6 +214,8 @@ def build(ctx):
         a = math.radians(hdg)
         target(f"compass {label}", "compass", corigin,
                (corigin[0] + cd * math.sin(a), corigin[1] + cd * math.cos(a), TARGET_HEIGHT), COMPASS_DISTANCE_M, hdg)
+
+    build_ground(ctx, cell)
 
     # Item hall: two rows of crates facing +Y behind the firing line, each under its label.
     crate_size = (m(1.0), m(0.6), m(0.8))
@@ -252,3 +261,80 @@ def add_pad(ctx, cell, key, text, action, pos):
     ref = ctx.place(cell, form, pos, name=key)
     ctx.layout["pads"].append({"key": key, "label": text, "action": action, "ref": f"{ref & 0xFFFFFF:06X}"})
     return ref
+
+
+# The ground under the whole range: 18% gray slabs with collision, their top just under the floors' (so the floors
+# win where both are), from behind the item hall to past the 1000 m target and over the compass bench's area. The
+# low off-axis targets sit in a trench along the main lane, deep enough that every line of sight to them stays above
+# its floor. Units are game units; rects are (x0, x1, y0, y1).
+GROUND_TOP = -2.0
+GROUND_RECT = (-4096.0, 12288.0, -8192.0, 73728.0)
+TRENCH = (-350.0, 350.0, 420.0, 7210.0)
+TRENCH_TOP = -1300.0
+GROUND_TILE = 4096.0
+SLAB = 32.0
+MARKER_EVERY_M = 100
+MARKER_HALF_WIDTH = 2000.0
+
+
+def ground_rects():
+    """(rect, top) of every piece of ground: the big rect minus the trench, and the trench's floor."""
+    gx0, gx1, gy0, gy1 = GROUND_RECT
+    tx0, tx1, ty0, ty1 = TRENCH
+    return [((gx0, tx0, gy0, gy1), GROUND_TOP), ((tx1, gx1, gy0, gy1), GROUND_TOP),
+            ((tx0, tx1, gy0, ty0), GROUND_TOP), ((tx0, tx1, ty1, gy1), GROUND_TOP), (TRENCH, TRENCH_TOP)]
+
+
+def build_ground(ctx, cell):
+    codes = colors.codes((GROUND_GRAY,) * 3)
+    for (x0, x1, y0, y1), top in ground_rects():
+        nx = max(1, math.ceil((x1 - x0) / GROUND_TILE))
+        ny = max(1, math.ceil((y1 - y0) / GROUND_TILE))
+        w, d = (x1 - x0) / nx, (y1 - y0) / ny
+        slab = ctx.solid_box(f"ground_{int(round(w))}x{int(round(d))}", (w, d, SLAB), codes)
+        for i in range(nx):
+            for j in range(ny):
+                ctx.place(cell, slab, (x0 + (i + 0.5) * w, y0 + (j + 0.5) * d, top - SLAB / 2))
+        ctx.layout["ground"].append({"rect": [x0, x1, y0, y1], "top": top})
+    # The trench's walls and ends.
+    tx0, tx1, ty0, ty1 = TRENCH
+    depth = GROUND_TOP - TRENCH_TOP
+    half = (ty1 - ty0) / 2
+    side = ctx.solid_box("trench_side", (20.0, half, depth), codes)
+    for x in (tx0 - 10.0, tx1 + 10.0):
+        for y in (ty0 + half / 2, ty0 + 1.5 * half):
+            ctx.place(cell, side, (x, y, TRENCH_TOP + depth / 2))
+    end = ctx.solid_box("trench_end", (tx1 - tx0 + 40.0, 20.0, depth), codes)
+    for y in (ty0 - 10.0, ty1 + 10.0):
+        ctx.place(cell, end, (0.0, y, TRENCH_TOP + depth / 2))
+    # Range markers every 100 m: a lighter stripe across the lane (split around the trench) and a flat label.
+    stripe_codes = colors.codes((0.36,) * 3)
+    for k in range(1, 1000 // MARKER_EVERY_M + 1):
+        y = m(k * MARKER_EVERY_M)
+        pieces = [(-MARKER_HALF_WIDTH, MARKER_HALF_WIDTH)]
+        if TRENCH[2] <= y <= TRENCH[3]:
+            pieces = [(-MARKER_HALF_WIDTH, TRENCH[0] - 20.0), (TRENCH[1] + 20.0, MARKER_HALF_WIDTH)]
+        for a, b in pieces:
+            key = f"marker_stripe_{int(b - a)}"
+            tex = ctx.texture("tex_" + key, dds_write.solid(16, 16, stripe_codes))
+            stripe = ctx.static(key, [ctx.part(key, nif_write.floor_panel(b - a, m(0.5)), tex)], (b - a, m(0.5), 1.0),
+                                collision=False)
+            ctx.place(cell, stripe, ((a + b) / 2, y, GROUND_TOP + 0.5))
+        text = f"{k * MARKER_EVERY_M} M"
+        key = f"marker_label_{k * MARKER_EVERY_M}"
+        tex = ctx.texture(key, glyphs.label_image(text, 256, 128, (230, 230, 230), (60, 60, 60)))
+        label = ctx.static(key, [ctx.part(key, nif_write.floor_panel(m(4), m(2)), tex)], (m(4), m(2), 1.0),
+                           collision=False)
+        for x in (-m(12), m(12)):
+            ctx.place(cell, label, (x, y - m(2), GROUND_TOP + 0.5))
+
+
+def ground_top_at(x: float, y: float):
+    """The ground's top at (x, y), or None outside the ground."""
+    for (x0, x1, y0, y1), top in ground_rects():
+        if x0 <= x <= x1 and y0 <= y <= y1:
+            if (x0, x1, y0, y1) == TRENCH:
+                return top
+            if not (TRENCH[0] < x < TRENCH[1] and TRENCH[2] < y < TRENCH[3]):
+                return top
+    return None
