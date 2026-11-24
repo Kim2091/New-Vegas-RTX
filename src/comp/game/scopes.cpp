@@ -3539,8 +3539,7 @@ namespace comp::game::scopes
 		std::string text;
 		for (auto it = g_aim_check.results.rbegin(); it != g_aim_check.results.rend(); ++it)
 		{
-			if (!text.empty()) text += '
-';
+			if (!text.empty()) text += '\n';
 			text += it->substr(it->find(':') + 2);
 		}
 		return text;
