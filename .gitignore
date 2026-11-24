@@ -15,6 +15,7 @@
 !*.inc
 !*.inl
 !*.rc
+!*.py
 
 # Build script and config
 !build.bat

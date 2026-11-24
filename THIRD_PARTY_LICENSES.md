@@ -33,3 +33,47 @@ crash logs [Crash Logger](https://www.nexusmods.com/newvegas/mods/82540)
 writes by their folder name only (`Crash Logs`). The zip writer
 (`src/comp/game/zip_store.cpp`) is the wrapper's own (the published ZIP
 format); its deflate is miniz's low-level compressor (`tdefl`).
+
+## Developer test cell data
+
+`tools/test_cell/colors.py` holds the 24-patch chart's CIE L\*a\*b\* (D50)
+values, the "ColorChecker24 - After November 2014" table of the
+[colour-science](https://github.com/colour-science/colour) package (file
+`colour/characterisation/datasets/colour_checkers/chromaticity_coordinates.py`),
+which cites X-Rite (2016). Only that table is used. Its licence (BSD
+3-Clause):
+
+```
+Copyright 2013 Colour Developers
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+The test cell's NIF writer holds no code or data from niftools' nif.xml; its
+block layouts were measured on the game's own files. Its font is its own. The
+generated plugin names vanilla forms only by form ID and copies no Bethesda
+mesh, texture or record.
