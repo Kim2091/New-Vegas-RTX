@@ -350,8 +350,6 @@ def acti(form_id: int, edid: str, name: str, model: str, bounds) -> Record:
 
 
 LIGHT_DYNAMIC = 0x1
-LIGHT_SPOT_SHADOW = 0x400
-LIGHT_OFF_BY_DEFAULT = 0x8
 
 
 def ligh(form_id: int, edid: str, radius: int, color, flags: int = LIGHT_DYNAMIC, falloff: float = 1.0,
