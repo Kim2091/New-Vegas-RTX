@@ -438,6 +438,7 @@ runtime/         Submodule: the RTX Remix runtime and bridge (Kim2091/dxvk-remix
 deps/            Third-party libraries (see THIRD_PARTY_LICENSES.md)
 docs/            Design notes and the list of incompatible mods
 tests/           Standalone tests
+tools/test_cell/ Developer test cell generator: range, item hall, tone yard (docs/dev-test-cell.md)
 remix-comp.ini   Default configuration
 ```
 
