@@ -265,6 +265,7 @@ namespace shared::common
 		scopes.peripheral_blur = std::clamp(get_float("Scopes", "PeripheralBlur", 0.0f), 0.0f, 1.0f);
 		scopes.sounds = get_bool("Scopes", "Sounds", true);
 		scopes.aim_debug_log = get_bool("Scopes", "AimDebugLog", false);
+		scopes.aim_check = get_bool("Scopes", "AimCheck", false);
 		scopes.rangefinder_all = get_bool("Scopes", "RangefinderAll", false);
 		{
 			// AimMode = realistic | view; an older remix-comp.ini's ReticleOnAim

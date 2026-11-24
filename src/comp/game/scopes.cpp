@@ -1643,13 +1643,34 @@ namespace comp::game::scopes
 			__except (EXCEPTION_EXECUTE_HANDLER) { g_faults++; }
 		}
 
+		// The engine's angle conventions, read from the view: the heading
+		// matches atan2(x, y) or its negative, the pitch has the elevation's
+		// sign or the opposite.
+		void learn_angle_signs(const V3& view, float heading, float pitch)
+		{
+			const double yaw_v = std::atan2(view.x, view.y);
+			const double elev_v = std::asin(std::clamp(view.z, -1.0, 1.0));
+			const double same = std::fabs(wrap_angle(yaw_v - heading)), opposite = std::fabs(wrap_angle(yaw_v + heading));
+			if (std::fabs(same - opposite) > 0.2) g_heading_sign = same < opposite ? 1.0f : -1.0f;
+			if (std::fabs(elev_v) > 0.05 && std::fabs(pitch) > 0.05) g_pitch_sign = elev_v * pitch < 0.0 ? -1.0f : 1.0f;
+		}
+
+		// The direction a shot flies with this heading and pitch (world axes).
+		V3 shot_direction(float heading, float pitch)
+		{
+			const double yaw = g_heading_sign * heading;
+			const double elev = g_pitch_sign * pitch;
+			return { std::sin(yaw) * std::cos(elev), std::cos(yaw) * std::cos(elev), std::sin(elev) };
+		}
+
+		// The last turned shot's heading and origin (world, game units).
+		float g_turned_heading = 0.0f;
+		V3 g_turned_origin = { 0.0, 0.0, 0.0 };
+
 		// True with g_shot_pitch set when the shot follows the scope; the
 		// heading and origin are written into the fire function's frame.
-		bool __cdecl shot_override(void* pc, uintptr_t frame)
+		bool shot_turn(void* pc, uintptr_t frame, bool have, const Held& h)
 		{
-			Held h;
-			const bool have = held(h);
-			if (have) motion_shot(pc, h);
 			if (!g_hooked || aim_mode() == kAimView || !active()) return false;
 			const UINT now = api::frame();
 			if (g_shot.frame != now && g_shot.frame != now - 1) return false;
@@ -1661,17 +1682,11 @@ namespace comp::game::scopes
 			const float pitch = g_pitch_target(pc, nullptr);
 			if (!std::isfinite(pitch)) return false;
 
-			// The engine's angle conventions, read from the view: the heading
-			// matches atan2(x, y) or its negative, the pitch has the elevation's
-			// sign or the opposite.
 			const V3& v = g_shot.view;
 			const V3& a = g_shot.axis;
+			learn_angle_signs(v, heading, pitch);
 			const double yaw_v = std::atan2(v.x, v.y), yaw_a = std::atan2(a.x, a.y);
 			const double elev_v = std::asin(std::clamp(v.z, -1.0, 1.0)), elev_a = std::asin(std::clamp(a.z, -1.0, 1.0));
-			const double same = std::fabs(wrap_angle(yaw_v - heading)), opposite = std::fabs(wrap_angle(yaw_v + heading));
-			if (std::fabs(same - opposite) > 0.2) g_heading_sign = same < opposite ? 1.0f : -1.0f;
-			if (std::fabs(elev_v) > 0.05 && std::fabs(pitch) > 0.05) g_pitch_sign = elev_v * pitch < 0.0 ? -1.0f : 1.0f;
-
 			const float new_heading = static_cast<float>(heading + g_heading_sign * wrap_angle(yaw_a - yaw_v));
 			g_shot_pitch = static_cast<float>(pitch + g_pitch_sign * (elev_a - elev_v));
 			Pose mcam = {};
@@ -1679,6 +1694,8 @@ namespace comp::game::scopes
 			const V3 o = add(v3(mcam.pos), g_shot.from_main);
 			const float origin[3] = { static_cast<float>(o.x), static_cast<float>(o.y), static_cast<float>(o.z) };
 			write_fire_frame(frame, new_heading, origin);
+			g_turned_heading = new_heading;
+			g_turned_origin = o;
 			if (!g_shot_logged)
 			{
 				g_shot_logged = true;
@@ -1687,6 +1704,237 @@ namespace comp::game::scopes
 					g_heading_sign, g_pitch_sign));
 			}
 			return true;
+		}
+
+		// ---- [Scopes] AimCheck -----------------------------------------------------
+		// Each first-person player shot is recorded with the lens axis ray the
+		// wrapper sent (from the objective along the axis), the view ray and
+		// the shot ray as fired. The test cell's script appends each impact on
+		// a target to kAimCheckFile ("x y z target weapon projectiles bar":
+		// game units, form IDs in hex, the lane's pass bar in mrad); each frame
+		// new lines are read and paired with the newest unpaired shot of the
+		// last kAimCheckPairSeconds. A pair gives one log line: the impact's
+		// offset from the lens axis ray and from the shot ray, right and up
+		// (mrad and cm), and PASS when the lens offset is within the bar. The
+		// shot ray's offset is the engine's own spread and drop. It measures
+		// the axis the wrapper sends, not the pixel the runtime draws the
+		// reticle on. Shots not aimed through a lens, before the aim-in
+		// settles, in VATS or with more than one projectile are skipped.
+		constexpr double kAimCheckPairSeconds = 5.0;
+		constexpr double kAimCheckDefaultBarMrad = 0.25;   // a line without its lane's bar
+		constexpr size_t kAimCheckKeep = 8;                 // results shown in the Scopes panel
+		constexpr UINT kAimCheckIdleFrames = 30;            // file reads with no shot waiting
+		constexpr const wchar_t* kAimCheckFile = L"Data\\Config\\NewVegasRTX\\AimCheck\\impacts.txt";
+
+		// This frame's lens for the aim check: the axis sent, the view's
+		// forward and the objective from the main camera node (world axes,
+		// game units).
+		struct AimLens
+		{
+			V3 axis = { 0.0, 0.0, 1.0 };
+			V3 view = { 0.0, 0.0, 1.0 };
+			V3 from_main = { 0.0, 0.0, 0.0 };
+			bool settled = false;
+			UINT frame = 0xFFFFFFFFu;
+		};
+		AimLens g_aim_lens;
+
+		struct AimShot
+		{
+			ULONGLONG tick = 0;
+			std::string weapon;                 // EditorID, mods and aim mode
+			std::string skip;                   // why the shot is not measured, else empty
+			V3 lens_origin = {}, lens_axis = {};
+			V3 shot_origin = {}, shot_dir = {};
+			bool paired = false;
+		};
+
+		struct AimCheckState
+		{
+			std::vector<AimShot> shots;
+			bool on = false;
+			uint64_t offset = 0;                // bytes of the impact file already read
+			UINT idle = 0;
+			std::mutex results_mutex;
+			std::vector<std::string> results;   // newest last
+			uint32_t generation = 0;
+		};
+		AimCheckState g_aim_check;
+
+		void aim_check_result(const std::string& line)
+		{
+			log(line);
+			std::lock_guard lock(g_aim_check.results_mutex);
+			g_aim_check.results.push_back(line);
+			if (g_aim_check.results.size() > kAimCheckKeep) g_aim_check.results.erase(g_aim_check.results.begin());
+			g_aim_check.generation++;
+		}
+
+		void aim_check_shot(void* pc, uintptr_t frame, const Held& h, bool turned)
+		{
+			AimShot shot;
+			shot.tick = GetTickCount64();
+			const std::string* edid = data::editor_id(h.form_id);
+			shot.weapon = std::format("{} mods {} {}", edid ? *edid : std::format("{:08X}", h.form_id), mods_text(h.mods),
+				aim_mode() == kAimView ? "view" : "realistic");
+			const UINT now = api::frame();
+			const FnvRemixFacts& facts = nvse_link::facts();
+			if (h.third_person) shot.skip = "third person";
+			else if (facts.ready && facts.top_menu == kVatsMenu) shot.skip = "VATS";
+			else if (!h.aiming || h.optic || !held_lens(h)) shot.skip = "not aimed through a lens";
+			else if (g_aim_lens.frame != now && g_aim_lens.frame != now - 1) shot.skip = "no lens this frame";
+			else if (!g_aim_lens.settled) shot.skip = "aim-in not settled";
+			Pose mcam = {};
+			const float* cam = game::camera_position();
+			if (shot.skip.empty() && (!main_camera_pose(mcam) || !cam)) shot.skip = "no camera";
+			float heading = 0.0f;
+			if (shot.skip.empty() && !read_fire_frame(frame, heading)) shot.skip = "no fire frame";
+			if (shot.skip.empty())
+			{
+				float pitch = 0.0f;
+				if (turned)
+				{
+					heading = g_turned_heading;
+					pitch = g_shot_pitch;
+				}
+				else
+				{
+					pitch = g_pitch_target(pc, nullptr);
+					if (std::isfinite(pitch)) learn_angle_signs(g_aim_lens.view, heading, pitch);
+				}
+				if (!std::isfinite(pitch)) shot.skip = "no pitch";
+				shot.lens_origin = add(v3(mcam.pos), g_aim_lens.from_main);
+				shot.lens_axis = g_aim_lens.axis;
+				// Unturned shots fly from the camera along the view's angles.
+				shot.shot_origin = turned ? g_turned_origin : v3(cam);
+				shot.shot_dir = shot_direction(heading, pitch);
+			}
+			auto& shots = g_aim_check.shots;
+			std::erase_if(shots, [&](const AimShot& s) {
+				return s.paired || static_cast<double>(shot.tick - s.tick) > kAimCheckPairSeconds * 1000.0; });
+			shots.push_back(std::move(shot));
+		}
+
+		// The point's offset from a ray: right and up across it (game units;
+		// right is horizontal) and the distance along it.
+		void ray_offset(V3 origin, V3 dir, V3 p, double& right, double& up, double& along)
+		{
+			V3 d = dir;
+			if (!unit(d)) d = { 0.0, 1.0, 0.0 };
+			V3 r = { d.y, -d.x, 0.0 };   // d x +Z
+			if (!unit(r)) r = { 1.0, 0.0, 0.0 };
+			const V3 u = { r.y * d.z - r.z * d.y, r.z * d.x - r.x * d.z, r.x * d.y - r.y * d.x };   // r x d
+			const V3 v = sub(p, origin);
+			right = dot(v, r);
+			up = dot(v, u);
+			along = dot(v, d);
+		}
+
+		void aim_check_impact(const std::string& text)
+		{
+			double x = 0.0, y = 0.0, z = 0.0, bar = kAimCheckDefaultBarMrad;
+			char target[16] = {}, weapon[16] = {};
+			int projectiles = 1;
+			const int n = std::sscanf(text.c_str(), "%lf %lf %lf %15s %15s %d %lf", &x, &y, &z, target, weapon,
+				&projectiles, &bar);
+			if (n < 5) return;
+			const ULONGLONG now = GetTickCount64();
+			AimShot* shot = nullptr;
+			for (auto it = g_aim_check.shots.rbegin(); it != g_aim_check.shots.rend(); ++it)
+			{
+				if (!it->paired && static_cast<double>(now - it->tick) <= kAimCheckPairSeconds * 1000.0)
+				{
+					shot = &*it;
+					break;
+				}
+			}
+			const unsigned long target_id = std::strtoul(target, nullptr, 16);
+			if (!shot)
+			{
+				if (shared::common::log_verbose())
+					log(std::format("aim check: an impact on {:08X} with no shot in the last {:.0f} s", target_id,
+						kAimCheckPairSeconds));
+				return;
+			}
+			shot->paired = true;
+			if (!shot->skip.empty() || projectiles > 1)
+			{
+				aim_check_result(std::format("aim check: {} target {:08X} skipped ({})", shot->weapon, target_id,
+					shot->skip.empty() ? "more than one projectile" : shot->skip));
+				return;
+			}
+			const V3 p = { x, y, z };
+			double lr = 0.0, lu = 0.0, la = 0.0, sr = 0.0, su = 0.0, sa = 0.0;
+			ray_offset(shot->lens_origin, shot->lens_axis, p, lr, lu, la);
+			ray_offset(shot->shot_origin, shot->shot_dir, p, sr, su, sa);
+			const auto mrad = [](double across, double along) { return std::atan2(across, along) * 1000.0; };
+			const double lr_m = mrad(lr, la), lu_m = mrad(lu, la), sr_m = mrad(sr, sa), su_m = mrad(su, sa);
+			const bool pass = std::hypot(lr_m, lu_m) <= bar;
+			aim_check_result(std::format("aim check: {} target {:08X} {:.1f} m | lens R {:+.3f} U {:+.3f} mrad "
+				"({:+.1f} / {:+.1f} cm) | shot R {:+.3f} U {:+.3f} mrad ({:+.1f} / {:+.1f} cm) | bar {:.2f} {}",
+				shot->weapon, target_id, la * kCmPerUnit / 100.0, lr_m, lu_m, lr * kCmPerUnit, lu * kCmPerUnit, sr_m, su_m,
+				sr * kCmPerUnit, su * kCmPerUnit, bar, pass ? "PASS" : "FAIL"));
+		}
+
+		// Once per frame: follows AimCheck on and off and reads the impact
+		// file's new lines (every frame while a shot waits, else every
+		// kAimCheckIdleFrames).
+		void aim_check_poll()
+		{
+			auto& st = g_aim_check;
+			if (!cfg().aim_check)
+			{
+				st.on = false;
+				st.shots.clear();
+				return;
+			}
+			const std::filesystem::path path(session_files::game_dir() + kAimCheckFile);
+			std::error_code ec;
+			if (!st.on)
+			{
+				// Lines written before AimCheck went on are not read.
+				st.on = true;
+				std::filesystem::create_directories(path.parent_path(), ec);
+				const auto size = std::filesystem::file_size(path, ec);
+				st.offset = ec ? 0 : size;
+				log(std::format("aim check on: impacts from {}", session_files::utf8(path.wstring())));
+				return;
+			}
+			const bool waiting = std::any_of(st.shots.begin(), st.shots.end(), [](const AimShot& s) { return !s.paired; });
+			if (!waiting && ++st.idle < kAimCheckIdleFrames) return;
+			st.idle = 0;
+			const auto size = std::filesystem::file_size(path, ec);
+			if (ec) return;
+			if (size < st.offset) st.offset = 0;   // the log was cleared
+			if (size == st.offset) return;
+			std::ifstream f(path, std::ios::binary);
+			if (!f) return;
+			f.seekg(static_cast<std::streamoff>(st.offset));
+			std::string chunk(static_cast<size_t>(size - st.offset), '\0');
+			f.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+			chunk.resize(static_cast<size_t>(f.gcount()));
+			const size_t last = chunk.find_last_of('\n');
+			if (last == std::string::npos) return;   // a line still being written
+			st.offset += last + 1;
+			size_t pos = 0;
+			while (pos <= last)
+			{
+				const size_t eol = chunk.find('\n', pos);
+				std::string line = chunk.substr(pos, eol - pos);
+				if (!line.empty() && line.back() == '\r') line.pop_back();
+				if (!line.empty()) aim_check_impact(line);
+				pos = eol + 1;
+			}
+		}
+
+		bool __cdecl shot_override(void* pc, uintptr_t frame)
+		{
+			Held h;
+			const bool have = held(h);
+			if (have) motion_shot(pc, h);
+			const bool turned = shot_turn(pc, frame, have, h);
+			if (cfg().aim_check && have && h.player == pc) aim_check_shot(pc, frame, h, turned);
+			return turned;
 		}
 
 		// At the fire function's pitch call: the caller's EBP is its frame.
@@ -3024,6 +3272,24 @@ namespace comp::game::scopes
 							g_shot.frame = api::frame();
 						}
 					}
+					// [Scopes] AimCheck, both aim modes: the axis the lens goes out
+					// with and its objective; settled once the aim-in is done.
+					if (cfg().aim_check)
+					{
+						V3 check_axis = aim_mode() == kAimView ? lens_axis : motion_turn_if_active(lens_axis);
+						const V3 objective_local = add(v3(l.eyepiece), mul(axis_local, l.objective_distance));
+						const V3 objective = measured ? add(fp_cam, to_world(rel, objective_local))
+							: to_world(pose, objective_local);
+						Pose mcam = {};
+						if (unit(check_axis) && (measured ? (mcam = main_now, true) : main_camera_pose(mcam)))
+						{
+							g_aim_lens.axis = check_axis;
+							g_aim_lens.view = aim;
+							g_aim_lens.from_main = motion_point(sub(objective, v3(mcam.pos)));
+							g_aim_lens.settled = !g_aim_in.active;
+							g_aim_lens.frame = api::frame();
+						}
+					}
 				}
 			}
 			// The weapon motion turns the lens with the gun (in AimMode view the
@@ -3263,6 +3529,27 @@ namespace comp::game::scopes
 		build_tags();
 		fit_update();
 		editor_follow();
+		aim_check_poll();
+	}
+
+	std::string aim_check_text()
+	{
+		std::lock_guard lock(g_aim_check.results_mutex);
+		if (g_aim_check.results.empty()) return cfg().aim_check ? "no impacts yet" : "off";
+		std::string text;
+		for (auto it = g_aim_check.results.rbegin(); it != g_aim_check.results.rend(); ++it)
+		{
+			if (!text.empty()) text += '
+';
+			text += it->substr(it->find(':') + 2);
+		}
+		return text;
+	}
+
+	uint32_t aim_check_generation()
+	{
+		std::lock_guard lock(g_aim_check.results_mutex);
+		return g_aim_check.generation + (cfg().aim_check ? 1u << 31 : 0u);
 	}
 
 	void lens_sent(const D3DMATRIX& view, const remixapi_CameraInfoLensEXT& lens)

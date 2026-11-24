@@ -113,10 +113,16 @@ namespace comp::game::scopes
 	// from the lens's exit pupil as the runtime sees it.
 	void lens_sent(const D3DMATRIX& view, const remixapi_CameraInfoLensEXT& lens);
 
+	// [Scopes] AimCheck: the last results, newest first, one per line ("off"
+	// or "no impacts yet" without any), and a number that changes with them.
+	std::string aim_check_text();
+	uint32_t aim_check_generation();
+
 	// Present: clears the aim alignment and shows the crosshair again when no
 	// lens went out this frame, reads the vision key, builds the next frame's
-	// actor tags, fits the held weapon's scope to its mesh (FitLens) and
-	// follows the equipped weapon for the editor.
+	// actor tags, fits the held weapon's scope to its mesh (FitLens),
+	// follows the equipped weapon for the editor and reads new impacts for
+	// [Scopes] AimCheck.
 	void on_frame_end();
 
 	// The instance tags (REMIXAPI_INSTANCE_CATEGORY_BIT_HEAT_SOURCE,

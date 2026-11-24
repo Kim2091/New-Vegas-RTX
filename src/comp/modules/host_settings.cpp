@@ -68,6 +68,7 @@ namespace comp::host_settings
 		constexpr const char* kActionScopeLogFit = "FNV.Action.ScopeLogFit";
 		constexpr const char* kInfoScope = "FNV.Info.Scope";
 		constexpr const char* kScopeNode = "FNV.Scope.Node";
+		constexpr const char* kInfoAimCheck = "FNV.Info.AimCheck";
 		// Frames between two looks at the saved report's text.
 		constexpr UINT kInfoFrames = 30;
 
@@ -89,6 +90,11 @@ namespace comp::host_settings
 		std::string s_scope_text = "no scoped weapon equipped";
 		const char* s_scope_labels[1] = { "no scoped weapon equipped" };
 		uint32_t s_scope_generation = 0;
+
+		// [Scopes] AimCheck's last results and their one label.
+		std::string s_aim_text = "off";
+		const char* s_aim_labels[1] = { "off" };
+		uint32_t s_aim_generation = 0;
 
 		PFN_remixapi_RegisterHostSetting       s_register = nullptr;
 		PFN_remixapi_GetHostSettingsGeneration s_get_generation = nullptr;
@@ -845,6 +851,14 @@ namespace comp::host_settings
 			add_bool("Scopes", "Scopes", "AimDebugLog", "Log the aim-in", L, &c.scopes.aim_debug_log, false,
 				"Logs the scope's angle, the eye's alignment, the weapon motion, the magnification and the camera's "
 				"move every frame for the first 2 s of each aim through a lens (for bug reports).");
+			add_bool("Scopes", "Scopes", "AimCheck", "Aim check", L, &c.scopes.aim_check, false,
+				"Pairs each shot aimed through a lens with its impact on a test cell target (tools/test_cell) and logs "
+				"its offset from the lens axis and from the shot, with PASS or FAIL against the lane's bar. It measures "
+				"the axis the wrapper sends, not where the reticle is drawn. Multi-projectile and VATS shots are "
+				"skipped.");
+			add_info("Scopes", kInfoAimCheck, "Aim check results", s_aim_labels,
+				"The last eight aim check results, newest first: weapon, mods, aim mode, target, distance, the offset "
+				"from the lens axis and from the shot (right / up), the bar and the verdict.");
 			add_bool("Scopes", "Scopes", "RangefinderAll", "Rangefinder on every scope", L, &c.scopes.rangefinder_all,
 				false, "Every lens shows a range readout in meters, not only those whose entry asks for one.");
 			add_enum("Scopes", "Scopes", "AimMode", "Aim", L, &c.scopes.aim_mode, 0, kAimModes, 2,
@@ -1321,6 +1335,18 @@ namespace comp::host_settings
 			}
 		}
 
+		// The aim check's results line follows the scopes' results.
+		void refresh_aim_check()
+		{
+			const uint32_t gen = game::scopes::aim_check_generation();
+			if (gen == s_aim_generation) return;
+			s_aim_generation = gen;
+			s_aim_text = game::scopes::aim_check_text();
+			s_aim_labels[0] = s_aim_text.c_str();
+			for (auto& s : s_settings)
+				if (s.handle && s.kind == Kind::Info && std::strcmp(s.key, kInfoAimCheck) == 0) register_setting(s);
+		}
+
 		void register_all()
 		{
 			if (!resolve())
@@ -1429,6 +1455,7 @@ namespace comp::host_settings
 			s_info_frames = 0;
 			refresh_saved_report();
 			refresh_scope_status();
+			refresh_aim_check();
 		}
 
 		// The poll is a synchronous bridge round trip: it waits for the server

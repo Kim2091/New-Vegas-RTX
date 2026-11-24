@@ -586,6 +586,9 @@ namespace shared::common
 			// Zoom steps and vision mode switches play the game's own UI sounds.
 			bool sounds = true;
 			bool aim_debug_log = false;   // AimDebugLog: per-frame alignment values for the first 2 s of each aim
+			// AimCheck: pairs each first-person shot with its impact from the
+			// impact file and logs its offset from the lens axis and the shot.
+			bool aim_check = false;
 			// Every lens shows a rangefinder readout, not only those whose entry
 			// asks for one.
 			bool rangefinder_all = false;
