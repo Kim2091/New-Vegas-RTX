@@ -23,6 +23,8 @@ COMPASS_DISTANCE_M = 50
 COMPASS_BENCH = (m(120), -m(60), 0.0)
 COMPASS_HEADINGS = [("S", 180.0), ("E", 90.0), ("W", 270.0), ("NE", 45.0)]
 TARGET_SIZE_MRAD = 20.0
+# The aim check's pass bar per lane: the mean of 5 impacts within this angle of the lens axis.
+BAR_MRAD = {"main": 0.25, "off-axis": 0.5, "compass": 0.5}
 TARGET_HEIGHT = m(1.5)  # target centers above the floor
 FACE_TEXTURE = 1024
 FLOOR_GRAY = 0.18
@@ -167,8 +169,8 @@ def build(ctx):
         ref = ctx.place(cell, base, center, rot, name="Target_" + name)
         cm = distance_m / 10.0
         sq = f"{cm:g} CM"
-        lab = ctx.label(f"target_{name}", f"{distance_m:g} M  {name.upper()}\n1 SQ = {sq}", size / 70.0,
-                        size / 70.0 / 4.0)
+        title = f"{distance_m:g} M" if lane == "main" else f"{distance_m:g} M  {name.upper()}"
+        lab = ctx.label(f"target_{name}", f"{title}\n1 SQ = {sq}", size / 70.0, size / 70.0 / 4.0)
         up_off = size / 2 + size / 8 + size * 0.02
         ctx.place(cell, lab, (center[0], center[1], center[2] + up_off), rot)
         ledge = ctx.solid_box(f"ledge_{int(distance_m)}m", (size * 1.1, size * 0.3, size * 0.04), ledge_codes)
@@ -186,7 +188,7 @@ def build(ctx):
             "name": name, "lane": lane, "ref": f"{ref & 0xFFFFFF:06X}", "distance_m": round(dist / 70.0, 3),
             "nominal_m": distance_m, "center": [round(c, 3) for c in center], "right": [round(c, 6) for c in right],
             "up": [round(c, 6) for c in up], "normal": [round(c, 6) for c in normal], "size_m": round(size / 70.0, 4),
-            "origin": list(origin), "rot_z_deg": rot_z})
+            "origin": list(origin), "rot_z_deg": rot_z, "bar_mrad": BAR_MRAD[lane]})
 
     for d in MAIN_DISTANCES_M:
         target(f"main {d}", "main", (0.0, 0.0, TARGET_HEIGHT), (0.0, m(d), TARGET_HEIGHT), d, 0.0)

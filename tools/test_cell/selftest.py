@@ -201,6 +201,29 @@ class Writers(unittest.TestCase):
         self.assertEqual(refs[0][1][2][1], struct.pack("<i", sub_block))
 
 
+class AimReport(unittest.TestCase):
+    def test_parse_and_verdicts(self):
+        import aim_report
+        os.makedirs(TMP, exist_ok=True)
+        log = os.path.join(TMP, "remix-comp.log")
+        line = ("[12:00:00.000] Scopes: aim check: WeapHuntingRifle mods 1 realistic target {t} {d:.1f} m | lens R "
+                "{r:+.3f} U {u:+.3f} mrad (+0.0 / +0.0 cm) | shot R +0.500 U -1.000 mrad (+5.0 / -10.0 cm) | "
+                "bar {bar:.2f} {v}\n")
+        with open(log, "w") as f:
+            for i in range(5):
+                f.write(line.format(t="0100083C", d=100.0, r=0.1, u=-0.1, bar=0.25, v="PASS"))
+            for i in range(5):
+                f.write(line.format(t="0100086B", d=100.0, r=0.6, u=0.0, bar=0.5, v="FAIL"))
+            f.write(line.format(t="01000893", d=50.0, r=0.0, u=0.0, bar=0.5, v="PASS"))
+            f.write("[12:00:01.000] Scopes: aim check: WeapHuntingRifle mods 1 realistic target 0100083C skipped (VATS)\n")
+        lanes = {"00083C": ("main 100", "main"), "00086B": ("az -10", "off-axis"), "000893": ("compass S", "compass")}
+        rows = aim_report.summarize(list(aim_report.parse(log)), lanes, 5)
+        verdicts = {r["target"]: r["verdict"] for r in rows}
+        self.assertEqual(verdicts, {"main 100": "PASS", "az -10": "FAIL", "compass S": "4 more shot(s)"})
+        main = next(r for r in rows if r["target"] == "main 100")
+        self.assertAlmostEqual(main["lens_mean_mrad"], 0.141, places=3)
+
+
 @unittest.skipUnless(GAME, "needs --game or NVRTX_GAME")
 class Build(unittest.TestCase):
     @classmethod

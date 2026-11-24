@@ -10,7 +10,8 @@ Parts:
     count; the scoped crate takes weapons with a scope or a scope mod, with their three mods and 500 rounds.
   * By plugin: a pad shows a paged list of the loaded plugins; the chosen one's items refill the "by plugin" crate.
   * Impact readout: a player projectile hitting a target shows its offset in the target's plane (right / up, cm
-    and mrad) and appends "x y z target weapon projectiles" to Data\\Config\\NewVegasRTX\\AimCheck\\impacts.txt.
+    and mrad) and appends "x y z target weapon projectiles bar" (game units, form IDs in hex, the lane's pass bar
+    in mrad) to Data\\Config\\NewVegasRTX\\AimCheck\\impacts.txt.
   * Pads: teleports, precision mode, the impact log, ammo, weapon mods, time of day, weather, frozen time and the
     light box.
 """
@@ -312,7 +313,7 @@ end
 
 IMPACT = r"""
 ; ---- Impact readout -------------------------------------------------------------------------------------------
-; aTargets: [ref, cx, cy, cz, rx, ry, rz, ux, uy, uz, distance (units), label] for every target.
+; aTargets: [ref, cx, cy, cz, rx, ry, rz, ux, uy, uz, distance (units), label, pass bar (mrad)] for every target.
 let rImpact := begin function {}
     ref rProj
     ref rHit
@@ -327,6 +328,7 @@ let rImpact := begin function {}
     float fUcm
     float fRmrad
     float fUmrad
+    float fBar
     int iProj
     string_var sLabel
     array_var aE
@@ -360,7 +362,8 @@ let rImpact := begin function {}
             let fRmrad := fR / fDist * 1000
             let fUmrad := fU / fDist * 1000
             MessageExAlt 6 "%z  R %.1f cm  U %.1f cm  (%.2f / %.2f mrad)" sLabel fRcm fUcm fRmrad fUmrad
-            WriteStringToFile "{impacts}" 1 "%.3f %.3f %.3f %i %i %.0f%r" fX fY fZ rHit rWeap iProj
+            let fBar := aT[12]
+            WriteStringToFile "{impacts}" 1 "%.3f %.3f %.3f %i %i %.0f %.2f%r" fX fY fZ rHit rWeap iProj fBar
             sv_Destruct sLabel
             break
         endif
@@ -507,7 +510,8 @@ def script_text(layout: dict, vanilla_forms: dict) -> str:
     for t in layout["targets"]:
         c, r, u = t["center"], t["right"], t["up"]
         dist = t["distance_m"] * units_per_m
-        vals = [mine(t["ref"])] + [num(v) for v in c + r + u] + [num(dist), '"' + t["name"].upper() + '"']
+        vals = [mine(t["ref"])] + [num(v) for v in c + r + u] + [num(dist), '"' + t["name"].upper() + '"',
+                                                                 num(t["bar_mrad"])]
         lines.append(f"ar_Append aTargets (ar_List {', '.join(vals)})")
     lines.append('let aCrates := ar_Construct "array"')
     for c in layout["containers"]:
