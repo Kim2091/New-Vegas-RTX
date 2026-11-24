@@ -62,6 +62,11 @@ layout.json                                     every target, patch, pad and mat
 4. In the console: `coc NVRTXTestRange` for the range, `coc NVRTXTestYard` for the
    yard.
 
+The script reports each step to the console (`NVRTX test cell: ...`) and appends it
+to `Data\Config\NewVegasRTX\AimCheck\testcell.log`: the version check, how many
+crates and pads resolve and got handlers, each activation, the forms found per type
+and the items added per crate. Build with `--no-diagnostics` to leave that out.
+
 Don't keep saves made in the cell: the crates stay filled in them and the lights
 and time settings stay as you left them.
 
@@ -74,8 +79,12 @@ north, down the main lane.
   an `XMarkerHeading` at the stand point, and rests at standing (1.3 m) and
   crouching (0.8 m) heights. The floor ends 3 m ahead behind a low rail, so the
   lines of sight to the low targets clear it.
+- **Ground**: 18% gray slabs under the whole range, from behind the item hall to past
+  the 1000 m target and over the compass area, with a lighter stripe and a "100 M"
+  label every 100 m. The low off-axis targets stand in a trench along the main lane,
+  so the lines of sight to them clear the ground. The cell has no water.
 - **Main lane**: targets at 5, 10, 25, 50, 100, 150, 200, 300, 500 and 1000 m, 1.5 m
-  above the floor. Each face is 20 x 20 mrad at its distance, with a line every
+  above the floor (the largest faces higher, so they clear the ground). Each face is 20 x 20 mrad at its distance, with a line every
   1 mrad, heavier lines every 5, rings at 1, 2, 5 and 10 mrad and a 0.2 mrad center
   dot. The label over each face gives the distance and what one square is there
   (1 mrad: 10 cm at 100 m). Faces glow faintly and each has its own light.
@@ -164,7 +173,7 @@ Limits:
 ## The tone yard (`NVRTXTestYard`)
 
 Its own worldspace (`NVRTXTestYardWorld`) with the vanilla default climate, one
-cell, floored with 18% gray. North is +Y.
+cell, floored with 18% gray, and no water. North is +Y.
 
 - **Sunlit wall** facing south (north edge of the yard) and the **same patches on
   a wall facing north** (south edge, lit by the sky only). Each patch is 1 m square

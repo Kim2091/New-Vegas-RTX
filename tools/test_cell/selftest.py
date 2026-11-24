@@ -517,7 +517,7 @@ class Build(unittest.TestCase):
 
     def test_lines_of_sight_clear_the_ground(self):
         for t in self.layout["targets"]:
-            o, c = t["origin"][:2] + [t["origin"][2] if len(t["origin"]) > 2 else 0.0], t["center"]
+            o, c = t["origin"], t["center"]
             for i in range(1, 400):
                 f = i / 400
                 p = [a + (b - a) * f for a, b in zip(o, c)]
