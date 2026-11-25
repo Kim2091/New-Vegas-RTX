@@ -20,6 +20,34 @@ profile gets a default telescopic lens. A profile is for when you want:
 - a lens in the right place when the automatic fit gets it wrong, or can't fit
   the scope and leaves the game's own scope.
 
+## If the path-traced scope doesn't appear at all
+
+When a modded weapon shows the game's own 2D scope, New Vegas RTX couldn't
+place a lens on it. You can't adjust a lens you can't see, so start from a
+profile that is close instead:
+
+1. **Check the reason.** Open `rtx-remix\logs\remix-comp.log` (MO2: in
+   overwrite) and search for `Scopes: fit for`. The line for your weapon names
+   its EditorID and ends with `no lens:` and the reason, for example that the
+   fit wasn't confident or the mesh couldn't be read. If it says no scope
+   presets are installed, install the New Vegas RTX Scopes download first.
+2. **Copy the closest vanilla profile.** A modded weapon is often based on a
+   vanilla one. Take that weapon's profile from the Scopes download (for a
+   marksman carbine variant, `WeapNVMarksmanCarbine.ini`) and save a copy
+   under your weapon's EditorID, in your own subfolder:
+   `Data\Config\NewVegasRTX\Scopes\MyScopes\<YourWeaponEditorID>.ini`
+   (see step 6 below for the folder).
+3. **Start the game and aim.** If the weapon uses the same or a similar mesh,
+   the copied geometry passes the check against the mesh and the path-traced
+   scope appears. Then fine-tune it with the steps below.
+
+The EditorID is also shown in the Scope editor's status line while you aim,
+even when no lens is up.
+
+If no vanilla weapon is close, set **Eyepiece X / Y / Z** and the other
+geometry sliders by hand as in step 3, starting from the values in a similar
+profile, then save.
+
 ## 1. Find the weapon's profile
 
 1. Equip the weapon and aim through the scope.
