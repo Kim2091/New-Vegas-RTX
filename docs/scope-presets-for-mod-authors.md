@@ -8,6 +8,10 @@ may give the lens geometry, which the mesh then checks. This page is for
 authors who add scoped weapons, or who change a scoped weapon's first-person
 mesh.
 
+Players who want a profile for a modded weapon: see
+[Custom scope profiles for modded weapons](custom-scope-profiles.md) for a
+step-by-step guide using the in-game editor.
+
 ## How the lens is placed
 
 At each equip (and when the weapon's mods or its first-person model change),
