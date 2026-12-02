@@ -114,8 +114,13 @@ namespace comp::game::api::material
 	// where the game's blend shows it as mostly covered. Call after
 	// alpha_func and blend are set from a plain alpha-over state; a
 	// draw-state blend (no alpha_func) is left as is. True when it changed `m`.
+	//
+	// Glass is the exception ([RemixApi] TranslucentBlendTest): when the albedo
+	// (`albedo`, else m.diffuse) is mostly partly transparent
+	// (textures::alpha_class), most of it sits below kBlendCutoutRef and the
+	// cutout would remove it; such a draw keeps its blend and test.
 	constexpr uint8_t kBlendCutoutRef = 128;
-	bool blend_test_as_cutout(Desc& m);
+	bool blend_test_as_cutout(Desc& m, IDirect3DBaseTexture9* albedo = nullptr);
 
 	// A strand draw (hair, brows, beards, and the alpha-tested blended parts
 	// of an opaque actor such as fur) becomes a cutout at alpha 128, or the

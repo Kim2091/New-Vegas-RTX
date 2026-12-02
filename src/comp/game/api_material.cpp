@@ -3,6 +3,7 @@
 #include "api_mesh.hpp"
 #include "api_identity.hpp"
 #include "api_rtxconf.hpp"
+#include "api_textures.hpp"
 #include "scene_graph.hpp"
 #include "stealth_field.hpp"
 
@@ -15,9 +16,12 @@
 
 namespace comp::game::api::material
 {
-	bool blend_test_as_cutout(Desc& m)
+	bool blend_test_as_cutout(Desc& m, IDirect3DBaseTexture9* albedo)
 	{
 		if (!m.blend || (m.alpha_func != D3DCMP_GREATER && m.alpha_func != D3DCMP_GREATEREQUAL)) return false;
+		if (shared::common::config::get().remix_api.translucent_blend_test &&
+			textures::alpha_class(albedo ? albedo : m.diffuse) == textures::AlphaClass::Translucent)
+			return false;
 		m.blend = false;
 		m.alpha_ref = (std::max)(m.alpha_ref, kBlendCutoutRef);
 		return true;
