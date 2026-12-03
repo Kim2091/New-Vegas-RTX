@@ -412,7 +412,7 @@ Requirements for the wrapper and plugin:
 ```bat
 build.bat                       :: release d3d9.dll and NewVegasRTX-Reporter.exe
 build.bat debug                 :: debug build
-build.bat --release-tag 1.2.0   :: release build that reports "release 1.2.0" in its log (default: dev)
+build.bat --release-tag 1.3.0   :: release build that reports "release 1.3.0" in its log (default: dev)
 build.bat --tracy               :: link the Tracy profiler client
 
 nvse_plugin\build_plugin.bat    :: release fnv_remix_nvse.dll
@@ -446,6 +446,7 @@ remix-comp.ini   Default configuration
 - Only `FalloutNV.exe` 1.4.0.525 is supported.
 - Post-process effects and screen-space overlays are rasterised, not traced.
 - Picture-in-picture scopes (render-to-texture cameras) show an empty view.
+- Known issues in this release are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 
