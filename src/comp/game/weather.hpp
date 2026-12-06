@@ -4,14 +4,18 @@
 //
 // Each frame the sky's current and outgoing TESWeather and the transition
 // fraction are read (structs.hpp, Weather) and pushed as
-//   rtx.weather.gameWeather          "<form id>, fnv.<class>"
+//   rtx.weather.gameWeather          "<form id>, <plugin>:<id>, fnv.<class>"
 //   rtx.weather.gameWeatherOutgoing  the same for the outgoing weather
 //   rtx.weather.gameWeatherBlend     the engine's transition fraction
+// <plugin>:<id> is the form ID without its load index, named by the file that
+// holds that index (DeadMoney.esm:0124C2): the same in every load order, so a
+// preset shipped for a DLC or mod weather binds it. It needs the NVSE plugin's
+// load order; without it only the form ID and the class are pushed.
 // The class comes from the record's own data (classification flags, thunder
 // frequency, day fog distance, wind) with the thresholds in [Weather], so a
 // weather a mod adds is classed like any other. The runtime shows the preset
-// bound to the first id it knows: a preset bound to a form ID wins over the
-// class binding.
+// bound to the first id it knows: a preset bound to a form ID or a
+// plugin-relative ID wins over the class binding.
 //
 // Outside an engine transition the blend is -1, so a cut (console `fw`, which
 // the engine applies with no blend) fades over the preset's transition time.
