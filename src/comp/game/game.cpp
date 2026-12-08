@@ -1367,7 +1367,7 @@ namespace comp::game
 			shared::common::log("Game", std::format("UNKNOWN FalloutNV.exe (timestamp 0x{:08X}, image 0x{:X}, .rsrc 0x{:016X}, "
 				"store import '{}'{}; no match on: {}; imports: {}). Engine features are OFF: no hooks, patches or engine "
 				"reads, and the mod's xNVSE plugin does not load, so the game world is not path traced. "
-				"Supported: FalloutNV.exe 1.4.0.525 (GOG or Steam). The Epic Games Store version is not supported.",
+				"Supported: FalloutNV.exe 1.4.0.525 (GOG or Steam, or Epic after the Epic Games Patcher, Nexus Mods 81281).",
 				exe.timestamp, exe.size_of_image, exe.rsrc_fnv1a, exe.store_import, steamstub, exe.mismatch, exe.imports),
 				shared::common::LOG_TYPE::LOG_TYPE_ERROR, true);
 		}
@@ -1412,7 +1412,8 @@ namespace comp::game
 			shared::common::log("Game", "Game patches SKIPPED: unknown executable",
 				shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
 			fault_report::report(fault_report::Fault::UnknownExe, fnv_exe::identity().epic
-				? "This is the Epic Games Store FalloutNV.exe (1.4.0.1338)." : "");
+				? "This is the unpatched Epic Games Store FalloutNV.exe (1.4.0.1338): run the Epic Games Patcher "
+				  "(Nexus Mods 81281) on it." : "");
 			return;
 		}
 

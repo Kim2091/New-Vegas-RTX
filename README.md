@@ -45,8 +45,10 @@ The wrapper is built on xoxor4d's
 ## Requirements
 
 - Fallout: New Vegas 1.4.0.525 (Steam or GOG). The engine hooks use fixed
-  addresses and are switched off on any other executable, including the Epic
-  Games Store version, which is not supported.
+  addresses and are switched off on any other executable. **Epic Games Store
+  copies** (1.4.0.1338) must be run through the
+  [Epic Games Patcher](https://www.nexusmods.com/newvegas/mods/81281) first,
+  which turns the executable back into 1.4.0.525.
 - [xNVSE](https://github.com/xNVSE/NVSE) 6.4.8 or newer.
 - The RTX Remix runtime and bridge from a New Vegas RTX release package, or
   built from the `runtime/` submodule (see "Building from source"). The wrapper
@@ -444,11 +446,13 @@ remix-comp.ini   Default configuration
 
 ## Known limitations
 
-- Only `FalloutNV.exe` 1.4.0.525 from Steam or GOG is supported. The Epic
-  Games Store version (`FalloutNV.exe` 1.4.0.1338) is a different compile of
-  the game, so none of the engine addresses the mod uses match. On it the
-  engine features and the xNVSE plugin stay off, so the world does not render.
-  The game shows a message at startup.
+- Only `FalloutNV.exe` 1.4.0.525 is supported: Steam, GOG, or an Epic Games
+  Store copy after the
+  [Epic Games Patcher](https://www.nexusmods.com/newvegas/mods/81281). The
+  unpatched Epic executable (1.4.0.1338) is a different compile of the game,
+  so none of the engine addresses the mod uses match. On it the engine
+  features and the xNVSE plugin stay off, so the world does not render, and
+  the game shows a message at startup that points to the patcher.
 - Post-process effects and screen-space overlays are rasterised, not traced.
 - Picture-in-picture scopes (render-to-texture cameras) show an empty view.
 
