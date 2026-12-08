@@ -36,7 +36,9 @@
 // values are in the frame of the eyepiece's nearest uniquely named
 // ancestor-or-self (its Node), so they ride an animated scope node. The
 // hooks see a latched verdict: it changes only while the player is not
-// aiming, or when the weapon or its mods change, and while the first-person
+// aiming, or when the weapon or its mods change (while aiming, a new
+// decision that keeps the weapon a lens still moves the lens's values, so
+// editor edits show at once), and while the first-person
 // model is not loaded (third person) the session's last verdict for the
 // weapon stands in. Without FitLens the verdict is the entry and its Models
 // check alone.
@@ -224,5 +226,27 @@ namespace comp::game::scopes
 		// "(root)" first. Their generation moves with the list (and with the
 		// status line).
 		const char* const* node_labels(uint32_t& count);
+
+		// The lens overlay ("Show the lens in the world"): the eyepiece and its
+		// radius (or aperture), the axis, the up direction, the objective and
+		// its radius and the eye point, drawn over the game on the wrapper's
+		// ImGui foreground draw list from the lens as it last went out
+		// (aimed, or at the hip with [Scopes] LensAlways), projected with the
+		// camera it went out with. The part a field moves is highlighted for
+		// a moment after the field changes in the menu.
+		enum class Part
+		{
+			None, Eyepiece, Axis, Up, EyepieceRadius, ObjectiveDistance, ObjectiveRadius, EyeRelief, All
+		};
+
+		// On while the menu's toggle is on and the Remix menu is open. Off, the
+		// lens is not recorded and nothing is drawn.
+		void overlay(bool on);
+
+		// A field moved in the menu: its part is highlighted.
+		void overlay_touch(Part part);
+
+		// In the wrapper's ImGui frame (between NewFrame and Render).
+		void overlay_draw();
 	}
 }
