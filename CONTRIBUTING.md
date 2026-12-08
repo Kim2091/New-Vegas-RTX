@@ -13,6 +13,11 @@ need to get everything perfect: we'll help in review.
    screenshot.
 3. **One topic per pull request.** A fix and an unrelated cleanup go in separate
    pull requests.
+4. **Docs.** Update the docs that describe the change in the same pull
+   request: `README.md`, the pages in `docs/` (they are the
+   [website](https://kim2091.github.io/New-Vegas-RTX/)), and the comments in
+   the ini files, which generate the settings reference. See
+   `docs/contributing-docs.md`.
 
 ## What helps
 
@@ -39,7 +44,7 @@ users will find it in MO2's Overwrite folder.
 
 The runtime and bridge are in the `runtime/` submodule, on the `fnv/main` branch
 of [Kim2091/dxvk-remix](https://github.com/Kim2091/dxvk-remix/tree/fnv/main).
-Pull requests for them go to that branch, and the same three points apply.
+Pull requests for them go to that branch, and the same points apply.
 
 ## Licence
 

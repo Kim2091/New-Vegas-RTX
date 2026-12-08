@@ -3,6 +3,10 @@
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/J3J3BCC3L)
 [![Support me on Patreon](https://img.shields.io/badge/Patreon-Support%20me-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/c/sparkles1)
 
+**Website and wiki: <https://kim2091.github.io/New-Vegas-RTX/>**: install
+guide, settings reference, troubleshooting, and guides for mod authors.
+<!-- TODO(user): confirm the URL once GitHub Pages is enabled. -->
+
 New Vegas RTX makes Fallout: New Vegas render through
 [RTX Remix](https://github.com/NVIDIAGameWorks/rtx-remix), NVIDIA's path
 tracer for classic DirectX 9 games. This repository holds the two parts that
@@ -436,7 +440,7 @@ src/reporter/    NewVegasRTX-Reporter.exe
 nvse_plugin/     The engine monitor (fnv_remix_nvse.dll)
 runtime/         Submodule: the RTX Remix runtime and bridge (Kim2091/dxvk-remix, fnv/main)
 deps/            Third-party libraries (see THIRD_PARTY_LICENSES.md)
-docs/            Design notes and the list of incompatible mods
+docs/            The website and wiki (mkdocs.yml; see docs/contributing-docs.md)
 tests/           Standalone tests
 remix-comp.ini   Default configuration
 ```
