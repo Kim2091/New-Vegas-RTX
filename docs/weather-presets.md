@@ -30,6 +30,7 @@ binds to it, so it is not shipped.
 
 ## Updating players' files
 
-Unpacking a new package over an old one by hand replaces these files; Vortex
-replaces them too, but may ask first about a file the player changed. A player's own edits to a shipped preset are lost then; presets
-the player made under a new name are kept.
+Unpacking a new package over an old one by hand replaces these files. Vortex
+replaces them too, but may ask first about a file the player changed. A
+player's own edits to a shipped preset are lost then; presets the player made
+under a new name are kept.
