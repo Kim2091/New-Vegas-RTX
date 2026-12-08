@@ -157,6 +157,15 @@ lens cannot be placed with confidence keeps the game's own scope.
   default magnification up to three times it (`[Scopes] VariableZoomAll`,
   default on); otherwise the zoom is fixed. Each aim starts at the default
   magnification. Zoom steps click with the game's `UIMenuPrevNext` sound.
+- **Mouse look through a lens** (`[Scopes] AimSensitivity`,
+  `AimSensitivityByZoom`, default off): while aiming through a lens, in play
+  with no menu and the Pip-Boy closed, the mouse movement the game reads is
+  multiplied by `AimSensitivity` (0.05 to 4, default 1), and with
+  `AimSensitivityByZoom=1` also divided by the lens's current magnification,
+  so high zoom is as easy to aim as no zoom. Hip fire, ironsights and the
+  game's own scopes are unchanged, and the game's `fMouseSensitivity` is never
+  touched. Needs the NVSE plugin; the gamepad's stick is not scaled. Live in
+  Host Settings.
 - **Vision modes:** night by default on scopes with night vision (flags2
   `0x1000`; the game's own night-vision image-space effect stays off for lens
   weapons), unless the entry's `VisionMode` says otherwise. `[Scopes]

@@ -70,6 +70,8 @@ namespace comp::game::scopes
 		constexpr uint32_t HUD_RETICLE_BIT        = 0x40;
 		constexpr uint32_t TILE_VISIBLE           = 0xFA3;   // the trait 0x771700 sets from the mask
 		constexpr uint32_t INPUT_MOUSE_WHEEL_OFF  = 0x1B2C;  // OSInputGlobals: this poll's DIMOUSESTATE lZ
+		constexpr uint32_t INPUT_MOUSE_X_OFF      = 0x1B24;  // OSInputGlobals: this poll's DIMOUSESTATE lX
+		constexpr uint32_t INPUT_MOUSE_Y_OFF      = 0x1B28;  // OSInputGlobals: this poll's DIMOUSESTATE lY
 		constexpr uint32_t PL_OBJECTS_OFF         = 0x08;    // ProcessLists: MobileObject** (the objects array's data)
 		constexpr uint32_t PL_CAPACITY_OFF        = 0x0C;    // u16, the array's capacity
 		constexpr uint32_t PL_BEGIN_OFF           = 0x14;    // u32[4], first index per process level (high, middle-high, ...)
@@ -993,12 +995,54 @@ namespace comp::game::scopes
 			__except (EXCEPTION_EXECUTE_HANDLER) { g_faults++; }
 		}
 
+		// [Scopes] AimSensitivity / AimSensitivityByZoom: the factor on this
+		// poll's mouse movement while a lens is up aimed, in play with no menu
+		// and the Pip-Boy closed (the NVSE link's facts; without them, none).
+		// 1 = unchanged. Only this poll's deltas are scaled, so nothing needs
+		// restoring when the lens goes down.
+		double aim_look_scale()
+		{
+			const auto& c = cfg();
+			if (c.aim_sensitivity == 1.0f && !c.aim_sensitivity_by_zoom) return 1.0;
+			const FnvRemixFacts& f = nvse_link::facts();
+			if (!f.ready || f.loading || f.game_state != FNVR_GS_IN_GAME || f.pipboy != FNVR_PB_CLOSED || f.top_menu != 0)
+				return 1.0;
+			double k = c.aim_sensitivity;
+			if (c.aim_sensitivity_by_zoom && std::isfinite(g_zoom) && g_zoom > 1.0f) k /= g_zoom;
+			return std::isfinite(k) && k > 0.0 ? k : 1.0;
+		}
+
+		// The scaled mouse movement's fractions, carried to the next poll so slow
+		// movement is not lost to rounding; dropped once the scale is off.
+		double g_look_rest[2] = { 0.0, 0.0 };
+
 		// While a lens is up, the mouse wheel zooms it: this poll's wheel delta
-		// is taken and the game sees none.
+		// is taken and the game sees none. The mouse movement is scaled by
+		// aim_look_scale().
 		void __fastcall poll_hk(void* osig, void* edx)
 		{
 			g_orig_poll(osig, edx);
-			if (!osig || !lens_aimed_recent() || !active()) return;
+			const bool lens_up = osig && lens_aimed_recent() && active();
+			const double look = lens_up ? aim_look_scale() : 1.0;
+			if (look == 1.0) g_look_rest[0] = g_look_rest[1] = 0.0;
+			if (!lens_up) return;
+			if (look != 1.0)
+			{
+				__try
+				{
+					auto* b = static_cast<uint8_t*>(osig);
+					long* axes[2] = { reinterpret_cast<long*>(b + INPUT_MOUSE_X_OFF),
+						reinterpret_cast<long*>(b + INPUT_MOUSE_Y_OFF) };
+					for (int i = 0; i < 2; i++)
+					{
+						const double v = static_cast<double>(*axes[i]) * look + g_look_rest[i];
+						const double whole = std::trunc(v);
+						g_look_rest[i] = v - whole;
+						*axes[i] = static_cast<long>(whole);
+					}
+				}
+				__except (EXCEPTION_EXECUTE_HANDLER) { g_faults++; }
+			}
 			const int bright_vk = cfg().brightness_key;
 			const bool bright = bright_vk > 0 && bright_vk < 0xFF && (GetAsyncKeyState(bright_vk) & 0x8000) != 0;
 			__try

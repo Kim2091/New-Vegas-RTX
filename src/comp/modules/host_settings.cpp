@@ -882,6 +882,13 @@ namespace comp::host_settings
 				add_float("Scopes", "Scopes", "MarkingRadiance", "Marking radiance", L, &c.scopes.marking_radiance, 2.0f,
 					0.0f, 100.0f, 0.1, "Their radiance with that color: 0 = the accent's lit or ink look, above 0 lit.");
 			}
+			add_float("Scopes", "Scopes", "AimSensitivity", "Mouse look through a lens", L, &c.scopes.aim_sensitivity,
+				1.0f, 0.05f, 4.0f, 0.01, "Multiplies the mouse look while aiming through a path-traced lens (in play, no "
+				"menu, Pip-Boy closed). 1 = unchanged. Hip fire, ironsights and the game's own scopes are not affected.");
+			add_bool("Scopes", "Scopes", "AimSensitivityByZoom", "Mouse look follows the magnification", L,
+				&c.scopes.aim_sensitivity_by_zoom, false, "While aiming through a lens, the mouse look is also divided "
+				"by the lens's current magnification (at 4x, a quarter), so the view turns by the same amount on screen "
+				"at every zoom. The multiplier above applies on top.");
 
 			// ---- [WeaponMotion] ----
 			{

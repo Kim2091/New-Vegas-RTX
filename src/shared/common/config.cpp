@@ -294,6 +294,8 @@ namespace shared::common
 		scopes.marking_color[1] = std::clamp(get_float("Scopes", "MarkingColorG", 0.0f), 0.0f, 1.0f);
 		scopes.marking_color[2] = std::clamp(get_float("Scopes", "MarkingColorB", 0.0f), 0.0f, 1.0f);
 		scopes.marking_radiance = std::clamp(get_float("Scopes", "MarkingRadiance", 2.0f), 0.0f, 100.0f);
+		scopes.aim_sensitivity = std::clamp(get_float("Scopes", "AimSensitivity", 1.0f), 0.05f, 4.0f);
+		scopes.aim_sensitivity_by_zoom = get_bool("Scopes", "AimSensitivityByZoom", false);
 
 		// [StealthField]
 		stealth_field.enabled = get_bool("StealthField", "Enabled", true);
