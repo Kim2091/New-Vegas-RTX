@@ -290,7 +290,7 @@ namespace fnv_exe
 		const Section* sections;
 		uint32_t section_count;
 		uint64_t rsrc_fnv1a;           // FNV-1a 64 of .rsrc (virtual size)
-		const char* store_import;      // lower case
+		const char* store_import;      // lower case; empty: imports no store DLL
 		const Addresses* addr;
 	};
 
@@ -299,6 +299,16 @@ namespace fnv_exe
 			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "galaxywrp.dll", &k1_4_0_525 },
 		{ "FalloutNV.exe 1.4.0.525 (Steam)", 0x4E0D50ED, k1_4_0_525_sections,
 			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "steam_api.dll", &k1_4_0_525 },
+		// The Epic Games Store copy after the Epic Games Patcher (Nexus Mods
+		// 81281, patch 2.2): the patcher turns Epic's 1.4.0.1338 back into the
+		// 1.4.0.525 executable, with the store DLL import removed and its
+		// launcher and store calls stubbed (0x6FF580.., 0x7E3890..0x7E411F,
+		// 0x86A8E1.., 0x876C0A, 0xAF2DB0, a new entry stub at 0xFDE590). Every
+		// code site and engine address of k1_4_0_525 is byte-identical to GOG
+		// there (checked 2026-12-07: 53 of 53 sites; no address within 64 bytes
+		// of a changed byte).
+		{ "FalloutNV.exe 1.4.0.525 (Epic, patched)", 0x4E0D50ED, k1_4_0_525_sections,
+			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "", &k1_4_0_525 },
 	};
 
 	// What the running executable is.

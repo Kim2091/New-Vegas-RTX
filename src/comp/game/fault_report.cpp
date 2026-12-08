@@ -33,7 +33,8 @@ namespace comp::game::fault_report
 				"Reinstall the mod so both match." },
 			{ "feature-off", "Another mod changed game code this mod relies on, so these features are off:" },
 			{ "unknown-exe", "FalloutNV.exe is not a version this mod supports. Only the Steam and GOG FalloutNV.exe 1.4.0.525 "
-				"are supported (the 4GB patch is fine); the Epic Games Store version is not. The mod's engine features and its "
+				"are supported (the 4GB patch is fine); an Epic Games Store copy works after the Epic Games Patcher (Nexus Mods "
+				"81281). The mod's engine features and its "
 				"xNVSE plugin are off, so the game world does not render and the game can crash." },
 			{ "d3d9ex", "The game's Direct3D device was created as D3D9Ex, so its textures cannot reach the path tracer "
 				"and the world does not render." },
@@ -117,12 +118,14 @@ namespace comp::game::fault_report
 		DWORD WINAPI unknown_exe_box(LPVOID)
 		{
 			const std::wstring text = std::wstring(fnv_exe::identity().epic
-				? L"This is the Epic Games Store FalloutNV.exe (1.4.0.1338), which New Vegas RTX does not support.\n\n"
+				? L"This is the unpatched Epic Games Store FalloutNV.exe (1.4.0.1338), which New Vegas RTX does not "
+				  L"support. Run the Epic Games Patcher (Nexus Mods, mod 81281) on it first: it turns it into the "
+				  L"supported 1.4.0.525.\n\n"
 				: L"This FalloutNV.exe is not a version New Vegas RTX supports.\n\n") +
-				L"Supported: FalloutNV.exe 1.4.0.525 from Steam or GOG (the FNV 4GB Patcher is fine).\n"
-				L"The Epic Games Store version is not supported.\n\n"
+				L"Supported: FalloutNV.exe 1.4.0.525 from Steam or GOG (the FNV 4GB Patcher is fine), or an Epic "
+				L"Games Store copy after the Epic Games Patcher (Nexus Mods, mod 81281).\n\n"
 				L"On this executable the mod's engine features and its xNVSE plugin are off, so the game world "
-				L"does not render and the game can crash. Use the Steam or GOG version of the game.";
+				L"does not render and the game can crash.";
 			MessageBoxW(nullptr, text.c_str(),
 				L"New Vegas RTX", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
 			return 0;
