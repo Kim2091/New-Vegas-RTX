@@ -85,7 +85,8 @@ engine state there, and its feature turns off when the code is not vanilla.
 ## Freed render passes from other mods
 
 The render-pass dispatcher hook (`scene_graph.cpp`, `dispatch_hk`) skips a
-pass whose first word, the geometry pointer, lies inside FalloutNV.exe. A
+pass whose first word, the geometry pointer, lies in FalloutNV.exe's code
+or read-only data, and whose type word matches the call. A
 live pass always points at an NiGeometry on the heap, so such a pass was
 freed and its memory reused by another object, whose vtable now sits
 there. The engine would read a shader past that vtable and call through
@@ -97,10 +98,16 @@ across a fast travel. All 11 of the tester's crashes match it. Skipping
 the pass loses one reflection draw instead of crashing; the cause stays in
 the other mod.
 
-The first skip is a WARN naming the caller and its module. Later skips are
-counted as `stalePasses` in the RemixApi scene line. `[Compatibility]
-SkipStaleRenderPasses=0` turns the check off. The check can't see a reused
-pass that starts with a heap pointer.
+The 1st, 10th, 100th, ... skip is a WARN naming the caller and its module.
+The count is in the RemixApi scene line (`stalePasses`) and, with the last
+caller, in the crash log's `[Session]` section, so a later crash can be tied
+to the skips. `[Compatibility] SkipStaleRenderPasses=0` turns the check off.
+
+Limits: the check works only while the dispatcher hook is installed (scene
+statics, the engine LOD rule, foliage or the menu scene install it; an
+unknown exe or another mod owning 0xB994F0 leaves it out). It can't see a
+reused pass that starts with a heap pointer. It doesn't fix the other mod:
+whatever holds the stale pointer may queue it again or free it again later.
 
 ## Integrity report
 

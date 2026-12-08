@@ -1115,7 +1115,8 @@ namespace comp::host_settings
 			add_bool("Compatibility", "Compatibility", "SkipStaleRenderPasses", "Skip freed render passes", L,
 				&c.compatibility.skip_stale_render_passes, true,
 				"Skip a render pass another mod left in a draw list after it was freed (a crash with JIP LN and "
-				"Johnny Guitar water reflections, #129). One draw is skipped instead of a crash; a WARN names it.");
+				"Johnny Guitar water reflections, #129). One draw is skipped instead of a crash; a WARN names it. Works "
+				"while the render-pass dispatcher hook is installed.");
 
 			// ---- [Diagnostics] / [Tracer] ----
 			add_bool("Diagnostics", "Diagnostics", "Enabled", "Diagnostic log", S, &c.diagnostics.enabled, false,
