@@ -37,8 +37,15 @@
 !LICENSE
 !LICENSE.txt
 
+# Website (MkDocs, see docs/contributing-docs.md)
+!mkdocs.yml
+!.github/workflows/*.yml
+!docs/gen/*.py
+!docs/requirements.txt
+
 # Re-ignore build output (overrides the above)
 build/
+/site/
 
 # The DirectX SDK is installed separately, never committed.
 deps/dxsdk/
