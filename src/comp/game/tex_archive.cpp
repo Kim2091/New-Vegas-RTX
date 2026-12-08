@@ -2,6 +2,8 @@
 #include "tex_archive.hpp"
 #include "inflate.hpp"
 
+#include "shared/fnv_exe.hpp"
+
 #include <shlobj.h>
 
 /*
@@ -96,7 +98,7 @@ namespace comp::game::tex_pack
 		{
 			char docs[MAX_PATH] = {};
 			if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, docs))) return {};
-			return std::string(docs) + "\\My Games\\FalloutNV\\";
+			return std::string(docs) + "\\My Games\\" + fnv_exe::my_games_name() + "\\";
 		}
 
 		// What the game reads from a plugin's header to order it and load its archives.

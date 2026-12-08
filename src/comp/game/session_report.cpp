@@ -21,6 +21,7 @@
 
 #include "shared/common/config.hpp"
 #include "shared/common/remix_api.hpp"
+#include "shared/fnv_exe.hpp"
 
 #pragma comment(lib, "version.lib")
 
@@ -690,8 +691,10 @@ namespace comp::game::session_report
 			const std::wstring dst = shared::common::log_dir() + L"config\\";
 			CreateDirectoryW(dst.c_str(), nullptr);
 			wchar_t docs[MAX_PATH] = {};
+			// FalloutNV, or FalloutNV_Epic on the Epic Games Patcher's copy (ASCII).
+			const std::string folder = fnv_exe::my_games_name();
 			const std::wstring my_games = SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, docs))
-				? std::wstring(docs) + L"\\My Games\\FalloutNV\\" : std::wstring();
+				? std::wstring(docs) + L"\\My Games\\" + std::wstring(folder.begin(), folder.end()) + L"\\" : std::wstring();
 			wchar_t dll[MAX_PATH] = {};
 			GetModuleFileNameW(shared::globals::dll_hmodule, dll, MAX_PATH);
 			std::wstring dll_dir = dll;
@@ -719,7 +722,7 @@ namespace comp::game::session_report
 					}
 				missing.push_back(utf8(name));
 			}
-			shared::common::log_event("Session", std::format("config snapshot in rtx-remix\\logs\\config: {}{}", join(copied),
+			shared::common::log_event("Session", std::format("config snapshot in rtx-remix\\logs\\config (game INIs from My Games\\{}): {}{}", folder, join(copied),
 				missing.empty() ? std::string() : " | not found: " + join(missing)));
 		}
 

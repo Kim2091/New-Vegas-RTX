@@ -1349,6 +1349,68 @@ namespace comp::game
 	// Address init
 	// ================================================================
 
+	namespace
+	{
+		// The Epic Games Patcher's FalloutNV.exe runs an Epic check early in
+		// WinMain (0x86A8E0 -> 0x7E38A0, PATCHED-EXIT.md in the deploy notes).
+		// The check ends the process with TerminateProcess (exit code -1),
+		// before any window and without a message, when
+		// HKCR\com.epicgames.launcher is missing, EOSSDK-Win32-Shipping.dll does
+		// not load, or the game was not started by the Epic launcher. The last
+		// case is normal on Windows: the game asks the launcher to start it
+		// again and closes. The first two always end the game, so they get a
+		// message box here, from DllMain: it is the last moment the mod runs
+		// before the check.
+		void check_epic_launch()
+		{
+			std::string missing;
+			HKEY key = nullptr;
+			if (RegOpenKeyExA(HKEY_CLASSES_ROOT, "com.epicgames.launcher", 0, KEY_READ, &key) == ERROR_SUCCESS)
+				RegCloseKey(key);
+			else
+				missing = "the registry key HKEY_CLASSES_ROOT\\com.epicgames.launcher (the Epic Games Launcher creates it)";
+
+			// The check loads it with LoadLibraryA, by name: the game folder first.
+			char found[MAX_PATH] = {};
+			if (!SearchPathA(nullptr, "EOSSDK-Win32-Shipping.dll", nullptr, MAX_PATH, found, nullptr))
+				missing += std::string(missing.empty() ? "" : " and ") +
+					"EOSSDK-Win32-Shipping.dll in the game folder (it comes with the Epic copy of the game)";
+
+			const char* cmd = GetCommandLineA();
+			std::string lower = cmd ? cmd : "";
+			for (char& c : lower)
+				if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+			const bool from_launcher = lower.find("-epicportal") != std::string::npos;
+
+			if (!missing.empty())
+			{
+				shared::common::log("Game", std::format("Epic check: this FalloutNV.exe (Epic Games Patcher) will close at "
+					"once, before its window opens: it needs {}. The check is part of the patched executable, not of New "
+					"Vegas RTX. Start the game from the Epic Games Launcher (on Linux: Heroic, with the registry key added "
+					"to the game's Wine prefix).", missing), shared::common::LOG_TYPE::LOG_TYPE_ERROR, true);
+				const std::string text = "This FalloutNV.exe (the Epic copy after the Epic Games Patcher) will close as soon "
+					"as you click OK, before its window opens. Its Epic check needs " + missing + ".\n\n"
+					"This check is part of the patched game, not of New Vegas RTX.\n\n"
+					"Windows: install the Epic Games Launcher and start the game from it.\n"
+					"Linux (Heroic or Wine): add the key to the game's Wine prefix:\n"
+					"  wine reg add HKCR\\com.epicgames.launcher /ve /d \"URL:com.epicgames.launcher Protocol\" /f\n"
+					"and start the game from Heroic.";
+				MessageBoxA(nullptr, text.c_str(), "New Vegas RTX", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+			}
+			else if (!from_launcher)
+			{
+				shared::common::log("Game", "Epic check: FalloutNV.exe has no -EpicPortal on its command line. When the "
+					"patched executable's Epic check finds no start by the Epic launcher, it asks the Epic Games Launcher to "
+					"start the game again and this process closes. Start the game from the Epic Games Launcher (Heroic on Linux), not from nvse_loader.exe: "
+					"the patched FalloutNV.exe loads xNVSE itself.", shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
+			}
+			else
+			{
+				shared::common::log("Game", "Epic check: launcher key, EOSSDK-Win32-Shipping.dll and -EpicPortal present");
+			}
+		}
+	}
+
 	void init_game_addresses()
 	{
 		// The executable picks its row of the address table. An unknown one
@@ -1361,6 +1423,12 @@ namespace comp::game
 			shared::common::log("Game", std::format("Executable: {}{} (timestamp 0x{:08X}, image 0x{:X}, .rsrc 0x{:016X})",
 				exe.variant->name, steamstub, exe.timestamp, exe.size_of_image, exe.rsrc_fnv1a),
 				shared::common::LOG_TYPE::LOG_TYPE_GREEN, true);
+			if (exe.variant->epic_patched)
+			{
+				shared::common::log("Game", std::format("Epic Games Patcher copy: the game's INIs and saves are in "
+					"Documents\\My Games\\{}", exe.variant->my_games));
+				check_epic_launch();
+			}
 		}
 		else
 		{
