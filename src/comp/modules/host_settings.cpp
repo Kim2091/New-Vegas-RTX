@@ -1037,6 +1037,11 @@ namespace comp::host_settings
 						"its root, or a named node that moves on its own (a scope that recoils).", hook_scope_field,
 						node_labels, node_count);
 				}
+				add(E, nullptr, "FNV.Scope.ForceGeometry", "Force this geometry", Kind::Bool, Apply::Live,
+					&sf.force_geometry, sf.force_geometry ? 1.0 : 0.0, 0.0, 1.0, 0.0,
+					"On: the lens always uses the geometry values here, with no check against the weapon's mesh "
+					"(Fit = force). For a scope the mesh fit turns down, which would keep the game's 2D scope; the "
+					"log warns when it is used. Off: Fit = file.", hook_scope_field);
 				add(E, nullptr, "FNV.Scope.Combination", "Only for these weapon mods", Kind::Bool, Apply::Live,
 					&sf.combination, sf.combination ? 1.0 : 0.0, 0.0, 1.0, 0.0,
 					"On: the values go to the section for the installed mod combination ([Lens.<slots>]). Off: the "

@@ -188,6 +188,7 @@ namespace comp::game::scopes
 			float glare = -1.0f;        // below 0: [Scopes] GlareStrength
 			float dirt = -1.0f;         // below 0: [Scopes] DirtStrength
 			bool grain = true;          // Grain = off: no film grain on the lens (kept, no control)
+			bool force_geometry = false;   // Fit = force: the geometry fields always, no mesh check
 			bool combination = false;   // edit the installed mods' own section, not [Lens]
 		};
 
@@ -197,7 +198,7 @@ namespace comp::game::scopes
 		// A field changed in the menu: the weapon's entry takes the fields
 		// (in memory; the lens follows at once). With FitLens, a geometry
 		// value that differs from the lens on screen sets the entry's Fit =
-		// file.
+		// file, unless Force geometry is on (Fit = force).
 		void changed();
 
 		// Writes the weapon's file.
