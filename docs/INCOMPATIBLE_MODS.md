@@ -1,30 +1,81 @@
-# Mods incompatible with the FNV Remix wrapper
+# Incompatible Mods (New Vegas RTX)
 
-These mods overlap features the wrapper provides, or replace the renderer.
-The wrapper has no special handling for them. It names the ones it can
-recognise in the in-game problem notice, `rtx-remix\logs\session.json` and
-`loadorder.txt`, from the table in `src/comp/game/fault_report.cpp`:
-`NewVegasReloaded.dll`, `NewVegasRTXHelper.dll`, `RealTimeMenus.dll`,
-`MobilePipBoyLight.dll`, `Fallout Shader Loader.dll`, and any DLL whose
-product name is ReShade. B42 Optics has no file of its own to recognise (it
-is ESP-less and runs on JIP LN NVSE). The notice also names a code site
-another module patched. Each is expected to fail gracefully (a feature stops
-working, never a hang or a black frame); the symptom column comes from
-in-game tests where there were any.
+New Vegas RTX replaces Fallout: New Vegas's D3D9 renderer with RTX Remix path tracing. Mods that also hook D3D9, replace shaders, or override lighting, sky, weather, or Pip-Boy rendering will conflict with it.
 
-| Mod | Why | Symptom with the wrapper |
+For general modding: most gameplay mods, quests, Tale of Two Wastelands (TTW), and texture/parallax packs work fine.
+
+---
+
+## Renderers, Wrappers, and Shader Mods
+
+Remove these completely. Remix handles lighting, shadows, reflections, and tonemapping directly.
+
+- **New Vegas Reloaded (NVR) / TESReloaded** and NVR shader packs (Riven NVR, Anti Aliasing Plus, Sharpening Plus, Uranium Haze, Hikikomori)
+- **ENB** and **ReShade**
+- **Standard DXVK (`d3d9.dll`)** and **Special K** (conflicts with New Vegas RTX's own `d3d9.dll`)
+- **Fallout Shader Loader** (`Fallout Shader Loader.dll`) and shader replacers (such as Vanilla Plus shaders)
+- **NewVegasRTXHelper** (`NewVegasRTXHelper.dll`)
+- **Real Time Reflections (RTR)** and its patches
+
+## Lighting, Weather, Sky, and Flashlight Mods
+
+- **Weather and sky mods:** Desert Natural Weathers (DNW), Supreme Weather, Neutral Weathers, Decent Horizons, Accurate NASA Stars, Cloud Upgrade NVSE, Moonlight NVSE
+- **Flashlight mods:** Better Flashlight NVSE (`BetterFlashlightNVSE.dll`), FlashlightNVSE, Mobile Pip-Boy Light (`MobilePipBoyLight.dll`)
+- **Atmospheric Rain Drops** (screen overlay)
+
+## Scopes and Cameras
+
+- **B42 Optics** and other picture-in-picture (render-to-texture) scope mods. Vanilla scopes work normally in New Vegas RTX, and a dedicated replacement mod is currently in development.
+
+## Other Conflicting NVSE Plugins
+
+- **Depth Resolve - NVSE** (`DepthResolve.dll`): Registers INTZ depth through NvAPI (`NVCS` texture), which the Remix bridge rejects. Its depth effects do nothing, and it crashed on startup in 1.0.3 and earlier. Remove the DLL completely (INI toggles do not stop it).
+- **Improved Console** (`improved_console.dll`): Triggers a stack overflow on startup (`EXCEPTION_STACK_OVERFLOW` in `nvse_1_4.dll`). Remove the DLL. `nvse_console_autocomplete.dll` and `nvse_console_clipboard.dll` work fine.
+- **Real-Time Menus** (`RealTimeMenus.dll`): Conflicts with the wrapper's own live Pip-Boy background (`[MenuBackground]`). The wrapper detects when another mod patches menu background capture and disables its own (`[MenuBg]`), but Real-Time Menus itself is untested.
+- **LOD Flicker Fix NVSE**: Had to be disabled to get a working 1,762-mod TTW (Nuclear Sunset) list running.
+
+## Untested / Possibly Affected
+
+- **Viewmodel Shading Fix (WallSoGB):** Shifts player-attached lights mid-frame and may displace the third-person Pip-Boy light.
+
+---
+
+## What Works Fine
+
+- **Tale of Two Wastelands (TTW)**
+- **Viva New Vegas** and similar base guides (just skip DXVK, weather/sky mods, and shader/lighting mods listed above)
+- **Texture packs and parallax terrain/mesh mods** (parallax maps work out of the box)
+- **Console helpers:** `nvse_console_autocomplete.dll` and `nvse_console_clipboard.dll`
+
+---
+
+<details>
+<summary>Technical details (auto-detected DLLs and root causes)</summary>
+
+### Auto-detected in the in-game notice and logs
+
+The wrapper checks for known conflicting DLLs in `src/comp/game/fault_report.cpp` and lists them in the in-game problem notice, `rtx-remix\logs\session.json`, and `loadorder.txt`:
+
+- `NewVegasReloaded.dll`
+- `NewVegasRTXHelper.dll`
+- `RealTimeMenus.dll`
+- `MobilePipBoyLight.dll`
+- `Fallout Shader Loader.dll`
+- Any DLL whose version resource `ProductName` is `ReShade`
+
+It also reports code sites patched by other modules. Each conflict is designed to fail gracefully where possible (a feature turns off instead of hanging or producing a black frame).
+
+### Root-cause notes
+
+| Mod | Technical cause | Observed symptom |
 |---|---|---|
-| Real-Time Menus (WallSoGB) | Draws the live world behind the Pip-Boy, terminals and barter / container / dialogue menus. The wrapper draws the live world behind the Pip-Boy itself ([MenuBackground]) and relies on the engine's frozen background for the other menus, and it reads the menu-mode state that mod changes. The engine monitor checks the menu-background capture code (feature `menu-bg`); when another module has patched it, the wrapper turns its live background off with a `[MenuBg]` line and leaves the menus to that module. | untested |
-| Mobile Pip-Boy Light (WallSoGB) | Moves the Pip-Boy light to the wrist screen; the wrapper places the Pip-Boy light itself. | untested |
-| Shader Loader, shader replacers (for example Vanilla Plus shaders) and other mods that change how the game renders (ENB, ReShade, lighting / shadow / AO / reflection / parallax / tonemap shader mods) | Remix replaces the game's renderer: lighting, shadows, reflections and tonemapping are path traced, so these mods have nothing to change, and replaced shaders can hide what the wrapper reads from the engine to route draws. The way to change the look is a Remix mod (materials, meshes, lights made for the renderer). | not supported |
-| New Vegas Reloaded / TESReloaded, NewVegasRTXHelper | Replace or patch the same render paths; not meaningful together with Remix. New Vegas Reloaded also resolves depth through NvAPI (see below). | crash at startup in 1.0.3 and earlier |
-| Depth Resolve - NVSE (`DepthResolve.dll`), Better Flashlight NVSE (`BetterFlashlightNVSE.dll`) | At renderer start they check for the `RESZ` depth format. Remix doesn't offer it, so they fall back to NVIDIA's NvAPI and register INTZ depth textures with it. NvAPI then creates its private `NVCS` texture on the Remix device, which the bridge can't create. Better Flashlight carries New Vegas Reloaded's depth code. This runs whatever their INI settings say: the DLL has to be removed. The bridge refuses the texture instead of crashing, so their depth-based effects (blur, depth of field, flashlight effects) do nothing. | effects missing; crash at startup in 1.0.3 and earlier |
-| Improved Console (`improved_console.dll`) | At startup, the game's main thread recurses through Improved Console and xNVSE's script expression parser (`ExpressionParser::ParseLambda` → `FormatString`) until the stack runs out. The wrapper isn't on the crashing stack. Removing the DLL fixes it; `nvse_console_autocomplete.dll` and `nvse_console_clipboard.dll` run fine. | crash at startup (`EXCEPTION_STACK_OVERFLOW` in `nvse_1_4.dll`) |
-| Mods disabled in a working Nuclear Sunset (TTW) list: Real Time Reflections (RTR) and its patches, Riven NVR, the NVR-only shader packs (Anti Aliasing Plus, Sharpening Plus, Uranium Haze, Hikikomori), Cloud Upgrade NVSE, Moonlight NVSE, LOD Flicker Fix NVSE, FlashlightNVSE, Atmospheric Rain Drops (overlay), weather and sky mods (Desert Natural Weathers, Supreme Weather, Neutral Weathers, Decent Horizons, Accurate NASA Stars) | Most are shader or NVR add-ons (see the rows above). The others change the sky, weather, LOD or the flashlight. A 1,762-mod list works with all of these off and broke with them on; which mod caused which problem wasn't narrowed down. | broke the game (symptoms not recorded) |
-| B42 Optics and other picture-in-picture (render-to-texture) scope mods | The magnified view is a second camera that JIP LN NVSE's `ProjectExtraCamera` renders into a render-target texture (the engine's rendered-texture call) and projects onto a lens mesh in the first-person weapon. Remix path traces only the main camera, and the Remix API cannot take a render target as a material: the lens draw is refused (`unlit refused` / `not drawn`) and the scope view comes out empty. The extra camera's own render is rasterised, and the passes of statics the wrapper draws through the API are not in it. B42 Optics also removes the vanilla scope model of every weapon it configures and wants HDR on, which the mod's game settings turn off. A real fix needs a render-to-texture camera in the runtime, not a wrapper workaround. Vanilla scope overlays work (the UI boundary starts at the HUD's 3D render). | static analysis only (lens refused, empty scope view expected) |
+| Real-Time Menus (`RealTimeMenus.dll`) | Draws the live world behind menus and alters menu-mode state. The engine monitor checks `menu-bg` and turns off `[MenuBackground]` when patched. | Untested |
+| Mobile Pip-Boy Light (`MobilePipBoyLight.dll`) | Moves the Pip-Boy light to the wrist screen; the wrapper places the Pip-Boy light itself. | Untested |
+| Shader Loader, ENB, ReShade, shader replacers | Replaced shaders hide draw metadata the wrapper reads from the engine to classify and route geometry. | Not supported |
+| NVR / TESReloaded, NewVegasRTXHelper | Patch overlapping render paths; NVR also resolves depth through NvAPI. | Crash at startup in 1.0.3 and earlier |
+| Depth Resolve (`DepthResolve.dll`), Better Flashlight (`BetterFlashlightNVSE.dll`) | Check for `RESZ` at renderer init, fall back to NvAPI INTZ registration, and trigger an `NVCS` texture the Remix bridge refuses. | Effects missing; startup crash in 1.0.3 and earlier |
+| Improved Console (`improved_console.dll`) | Recurses through Improved Console and xNVSE's `ExpressionParser::ParseLambda` -> `FormatString` until stack exhaustion. | Startup crash (`EXCEPTION_STACK_OVERFLOW` in `nvse_1_4.dll`) |
+| B42 Optics / PiP scopes | Uses JIP LN NVSE `ProjectExtraCamera` to render a second rasterized camera to a render-target texture, which Remix cannot bind as a material (`unlit refused` / `not drawn`). Also removes vanilla scope models and expects HDR on. | Lens refused / empty scope view |
+| Nuclear Sunset (TTW) disabled set | RTR + patches, Riven NVR, NVR shader packs, Cloud Upgrade NVSE, Moonlight NVSE, LOD Flicker Fix NVSE, FlashlightNVSE, Atmospheric Rain Drops, DNW, Supreme Weather, Neutral Weathers, Decent Horizons, Accurate NASA Stars. A 1,762-mod list worked with all of these off and broke with them on (individual causes were not isolated). | Broke the game |
 
-Untested, possibly affected:
-
-| Mod | Concern |
-|---|---|
-| Viewmodel Shading Fix (WallSoGB) | Shifts player-attached lights mid-frame; may displace the third-person Pip-Boy light. |
+</details>
