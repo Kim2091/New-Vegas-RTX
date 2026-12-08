@@ -55,5 +55,5 @@ names known renderer mods in its in-game notice and log.
 
 ## Still stuck?
 
-[Report a bug](logs.md#reporting-a-bug) with the newest zip from
-`rtx-remix\logs\archive`.
+Ask on the [Discord](https://discord.gg/X6HHRGFCex), or [report a bug](logs.md#reporting-a-bug) with
+the newest zip from `rtx-remix\logs\archive`.

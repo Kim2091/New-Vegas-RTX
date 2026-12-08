@@ -3,24 +3,16 @@
 New Vegas RTX is a free mod that makes Fallout: New Vegas render through
 [RTX Remix](https://github.com/NVIDIAGameWorks/rtx-remix), NVIDIA's path
 tracer for classic DirectX 9 games. It is open source (MIT licence) and
-released on Nexus Mods.
+released on [Nexus Mods](https://www.nexusmods.com/newvegas/mods/100093).
 
-[Download from Nexus Mods](https://www.nexusmods.com/newvegas/){ .md-button .md-button--primary }
+[Download from Nexus Mods](https://www.nexusmods.com/newvegas/mods/100093){ .md-button .md-button--primary }
 [Install guide](getting-started/install.md){ .md-button }
+[Join the Discord](https://discord.gg/X6HHRGFCex){ .md-button }
 
-!!! note "TODO(user): download link"
-    The README has no Nexus Mods page for New Vegas RTX. Replace the
-    download button's link above with the mod page.
-
-<!-- TODO(user): a Discord invite, if there is one (the README has none). -->
-
-## Screenshots
-
-!!! note "TODO(user): screenshots"
-    Add two or three screenshots here (PNG, under `docs/assets/`), for
-    example `![Goodsprings](assets/goodsprings.png)`. The 1.0.0 vs 1.3.0
-    comparisons in the promo folder are 5 to 10 MB each, too large for a
-    page; export smaller copies first.
+<!-- TODO(user): screenshots. Add a "## Screenshots" section here with two
+or three PNGs under docs/assets/ (e.g. assets/goodsprings.png). The 1.0.0 vs
+1.3.0 comparisons in the promo folder are 5 to 10 MB each, too large for a
+page; export smaller copies first. -->
 
 ## Highlights
 
@@ -53,7 +45,7 @@ Details: [Requirements](getting-started/requirements.md).
 ## Quick install
 
 1. Make sure you meet the requirements above, with xNVSE installed.
-2. Download New Vegas RTX from Nexus Mods.
+2. Download New Vegas RTX from [Nexus Mods](https://www.nexusmods.com/newvegas/mods/100093).
 3. Follow the [install steps](getting-started/install.md) and the setup
    checklist there.
 4. Start the game. Open the Remix menu with **Alt+X**.
