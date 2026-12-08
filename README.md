@@ -445,8 +445,10 @@ remix-comp.ini   Default configuration
 ## Known limitations
 
 - Only `FalloutNV.exe` 1.4.0.525 from Steam or GOG is supported. The Epic
-  Games Store version is not: the engine features and the xNVSE plugin stay
-  off, so the world does not render. The game shows a message at startup.
+  Games Store version (`FalloutNV.exe` 1.4.0.1338) is a different compile of
+  the game, so none of the engine addresses the mod uses match. On it the
+  engine features and the xNVSE plugin stay off, so the world does not render.
+  The game shows a message at startup.
 - Post-process effects and screen-space overlays are rasterised, not traced.
 - Picture-in-picture scopes (render-to-texture cameras) show an empty view.
 

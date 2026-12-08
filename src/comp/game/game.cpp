@@ -1411,7 +1411,8 @@ namespace comp::game
 		{
 			shared::common::log("Game", "Game patches SKIPPED: unknown executable",
 				shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
-			fault_report::report(fault_report::Fault::UnknownExe);
+			fault_report::report(fault_report::Fault::UnknownExe, fnv_exe::identity().epic
+				? "This is the Epic Games Store FalloutNV.exe (1.4.0.1338)." : "");
 			return;
 		}
 

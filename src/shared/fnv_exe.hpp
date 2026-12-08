@@ -312,6 +312,7 @@ namespace fnv_exe
 		uint64_t rsrc_fnv1a = 0;
 		char store_import[32] = {};        // the store DLL it imports, lower case; empty if none
 		char mismatch[96] = {};            // why no row matched
+		bool epic = false;                 // imports the Epic Online Services SDK: the Epic Games Store build (1.4.0.1338, a different compile)
 		char imports[192] = {};            // every DLL it imports, lower case, comma separated (cut short if long)
 	};
 
@@ -384,6 +385,7 @@ namespace fnv_exe
 					lower_copy(dll, sizeof(dll), reinterpret_cast<const char*>(base + d->Name));
 					if (id.imports[0]) strncat_s(id.imports, ",", _TRUNCATE);
 					strncat_s(id.imports, dll, _TRUNCATE);
+					if (std::strcmp(dll, "eossdk-win32-shipping.dll") == 0) id.epic = true;
 					for (const Variant& v : kVariants)
 						if (std::strcmp(dll, v.store_import) == 0)
 							std::memcpy(id.store_import, dll, sizeof(dll));
