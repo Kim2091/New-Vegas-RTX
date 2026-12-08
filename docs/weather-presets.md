@@ -8,10 +8,30 @@ them can be reviewed like code.
 
 | File | Where it comes from |
 |---|---|
-| `Clear`, `Fair`, `PartlyCloudy`, `Cloudy`, `Overcast`, `Haze`, `Fog`, `Storm`, `Drizzle`, `Altostratus` | NUMOS's own presets, as the 1.3.0 package shipped them (no bindings, no `.numos-presets-written` marker). |
+| `Clear`, `Fair`, `PartlyCloudy`, `Cloudy`, `Overcast`, `Haze`, `Fog`, `Drizzle`, `Altostratus` | NUMOS's own presets, as the 1.3.0 package shipped them (no bindings, no `.numos-presets-written` marker). |
+| `Storm` | NUMOS's Storm, retuned for 1.4.0 so it reads as a storm (see the comments in the file). |
+| `DeadMoney_*`, `HonestHearts_*`, `OldWorldBlues_*`, `LonesomeRoad_*` (19) | One preset per story-DLC weather, made from the DLC's own weather records by `tools/weather/make_presets.py`. Each changed key has its reason as a comment. |
 
 The runtime writes `Cirrus.conf` itself when it is missing. No FNV weather
 binds to it, so it is not shipped.
+
+## The DLC presets
+
+- They bind by plugin-relative id, such as `DeadMoney.esm:0124C2` (the form ID
+  without its load-order index), so they match in any load order. The wrapper
+  reports that id with the weather's form ID and class (the DLC weather
+  branch); without it the DLC presets stay unbound and the class presets show.
+- Regenerate them after changing a base preset or a rule:
+  `python3 -I tools/weather/make_presets.py assets/rtx-remix/weather assets/rtx-remix/weather "<game>/Data"`.
+  The script reads the plugins only. Its header lists the rules R1 to R9.
+- The fog's colour is `rtx.atmosphere.fogTint` (NUMOS 799e3b7 and later), so
+  these presets need a runtime with that option. An older runtime ignores the
+  key and shows the fog untinted.
+- Dead Money's red-brown haze comes from four keys together: `fogTint` (the
+  colour), `fogVisibilityMeters` (how thick), `fogAlbedo` (how bright, matched
+  to the record's fog brightness) and, where the haze is thickened,
+  `aerosolTint` (the distant haze). `airTint` and `sunIlluminance` warm the sky
+  and the light that falls on the fog.
 
 ## How the files work
 
