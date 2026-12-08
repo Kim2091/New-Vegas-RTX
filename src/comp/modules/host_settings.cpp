@@ -1111,6 +1111,12 @@ namespace comp::host_settings
 				"The engine hooks that capture each skinned object's bone palette (installed at startup). The "
 				"Remix-API skinned path needs them: off, skinned actors are not drawn.");
 
+			// ---- [Compatibility] ----
+			add_bool("Compatibility", "Compatibility", "SkipStaleRenderPasses", "Skip freed render passes", L,
+				&c.compatibility.skip_stale_render_passes, true,
+				"Skip a render pass another mod left in a draw list after it was freed (a crash with JIP LN and "
+				"Johnny Guitar water reflections, #129). One draw is skipped instead of a crash; a WARN names it.");
+
 			// ---- [Diagnostics] / [Tracer] ----
 			add_bool("Diagnostics", "Diagnostics", "Enabled", "Diagnostic log", S, &c.diagnostics.enabled, false,
 				"Register the diagnostics module (ffp_proxy.log).");

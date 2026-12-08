@@ -2,6 +2,7 @@
 #include "scene_graph.hpp"
 #include "call_chain.hpp"
 #include "game.hpp"
+#include "shared/common/config.hpp"
 
 #include <atomic>
 
@@ -309,8 +310,37 @@ namespace comp::game::scene_graph
 			return rt && GetCurrentThreadId() == rt;
 		}
 
+		std::atomic<uint64_t> g_stale_passes { 0 };
+		std::atomic<bool> g_stale_pass_warned { false };
+
+		// A pass whose geometry pointer lies inside FalloutNV.exe is not a live
+		// BSRenderPass: a real NiGeometry is always on the heap. Seen with JIP
+		// LN + Johnny Guitar water reflections (#129): a freed pass stays in the
+		// reflection's draw list, a cell load reuses its memory for another
+		// object, and [pass] is then that object's vtable. The engine would read
+		// a "shader" past the vtable's end and call through it. Skipping the pass
+		// drops one reflection draw instead.
+		bool stale_pass(const void* pass, uintptr_t geo, uint32_t type, const void* caller)
+		{
+			if (!geo || !in_image(geo) || !shared::common::config::get().compatibility.skip_stale_render_passes)
+				return false;
+			g_stale_passes.fetch_add(1, std::memory_order_relaxed);
+			if (!g_stale_pass_warned.exchange(true, std::memory_order_relaxed))
+			{
+				const auto from = reinterpret_cast<uintptr_t>(caller);
+				shared::common::log("SceneGraph", std::format("skipped a freed render pass @0x{:X} (type {}, first "
+					"word 0x{:X} is inside FalloutNV.exe), called from 0x{:X} ({}). Another mod left it in a draw "
+					"list; further ones are counted as stalePasses in the RemixApi scene line. [Compatibility] "
+					"SkipStaleRenderPasses=0 turns this off.", reinterpret_cast<uintptr_t>(pass), type, geo, from,
+					call_chain::owner_of(from)), shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
+			}
+			return true;
+		}
+
 		void __cdecl dispatch_hk(void* pass, uint32_t type, uint32_t a, uint32_t b, uint32_t c)
 		{
+			if (pass && stale_pass(pass, *reinterpret_cast<const uintptr_t*>(pass), type, _ReturnAddress()))
+				return;
 			// Only the render thread's passes are filtered or recorded: the
 			// claimed set and current_geometry belong to it. (FNV renders on
 			// one thread; anything else passes through untouched.)
@@ -797,6 +827,7 @@ namespace comp::game::scene_graph
 		if (g_hooks_tried) return g_hooks_ok;
 		g_hooks_tried = true;
 		note_render_thread();
+		init_image_range();   // the dispatcher's stale-pass check reads the image range
 		if (!fnv_exe::known())
 		{
 			shared::common::log("SceneGraph", "hooks SKIPPED: unknown executable. The scene-graph features stay off.",
@@ -965,6 +996,7 @@ namespace comp::game::scene_graph
 		s.deaths = g_deaths.load(std::memory_order_relaxed);
 		s.deaths_off_thread = g_deaths_off_thread.load(std::memory_order_relaxed);
 		s.passes_off_thread = g_passes_off_thread.load(std::memory_order_relaxed);
+		s.stale_passes = g_stale_passes.load(std::memory_order_relaxed);
 		s.resolve_waits = g_resolve_waits.load(std::memory_order_relaxed);
 		s.resolve_wait_timeouts = g_resolve_wait_timeouts.load(std::memory_order_relaxed);
 		s.resolves_skipped_dead = g_resolves_skipped_dead.load(std::memory_order_relaxed);
