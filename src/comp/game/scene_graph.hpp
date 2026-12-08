@@ -450,6 +450,11 @@ namespace comp::game::scene_graph
 	};
 	HookStats hook_stats();
 
+	// Freed render passes skipped so far and the return address of the last
+	// skip. Only atomics: safe to read from the crash handler.
+	struct StalePassInfo { uint64_t count = 0; uintptr_t last_caller = 0; };
+	StalePassInfo stale_pass_info();
+
 	// The thread that runs Present (recorded by the first call).
 	void note_render_thread();
 
