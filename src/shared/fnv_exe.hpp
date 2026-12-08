@@ -292,13 +292,17 @@ namespace fnv_exe
 		uint64_t rsrc_fnv1a;           // FNV-1a 64 of .rsrc (virtual size)
 		const char* store_import;      // lower case; empty: imports no store DLL
 		const Addresses* addr;
+		const char* my_games;          // the game's folder under Documents\My Games: its INIs and saves
+		bool epic_patched;             // the Epic Games Patcher's copy: an Epic launcher check runs early in WinMain
 	};
 
 	inline constexpr Variant kVariants[] = {
 		{ "FalloutNV.exe 1.4.0.525 (GOG)", 0x4E0D50ED, k1_4_0_525_sections,
-			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "galaxywrp.dll", &k1_4_0_525 },
+			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "galaxywrp.dll", &k1_4_0_525,
+			"FalloutNV", false },
 		{ "FalloutNV.exe 1.4.0.525 (Steam)", 0x4E0D50ED, k1_4_0_525_sections,
-			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "steam_api.dll", &k1_4_0_525 },
+			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "steam_api.dll", &k1_4_0_525,
+			"FalloutNV", false },
 		// The Epic Games Store copy after the Epic Games Patcher (Nexus Mods
 		// 81281, patch 2.2): the patcher turns Epic's 1.4.0.1338 back into the
 		// 1.4.0.525 executable, with the store DLL import removed and its
@@ -307,8 +311,17 @@ namespace fnv_exe
 		// code site and engine address of k1_4_0_525 is byte-identical to GOG
 		// there (checked 2026-12-07: 53 of 53 sites; no address within 64 bytes
 		// of a changed byte).
+		//
+		// Two of the patcher's changes matter to the mod (2026-12-08,
+		// deploy/backlog-20261207/epic-exe/PATCHED-EXIT.md):
+		// - 0x876C0A: the My Games folder is "FalloutNV_Epic", so its INIs and saves are there.
+		// - 0x86A8E0: early in WinMain an Epic check (0x7E38A0) runs. It needs
+		//   HKCR\com.epicgames.launcher, EOSSDK-Win32-Shipping.dll and a start
+		//   from the Epic launcher (-EpicPortal); otherwise it ends the process
+		//   (TerminateProcess, exit code -1) before the game opens a window.
 		{ "FalloutNV.exe 1.4.0.525 (Epic, patched)", 0x4E0D50ED, k1_4_0_525_sections,
-			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "", &k1_4_0_525 },
+			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "", &k1_4_0_525,
+			"FalloutNV_Epic", true },
 	};
 
 	// What the running executable is.
@@ -432,6 +445,14 @@ namespace fnv_exe
 	inline bool known()
 	{
 		return identity().variant != nullptr;
+	}
+
+	// The game's folder under Documents\My Games (its INIs and saves): FalloutNV,
+	// or FalloutNV_Epic on the Epic Games Patcher's copy. FalloutNV when unknown.
+	inline const char* my_games_name()
+	{
+		const Variant* v = identity().variant;
+		return v ? v->my_games : "FalloutNV";
 	}
 
 	// The running executable's addresses; all zero when it is unknown.

@@ -99,6 +99,20 @@ namespace comp::game::fault_report
 		// Tells the player how to start the game with xNVSE, from its own thread so the game keeps running.
 		DWORD WINAPI xnvse_missing_box(LPVOID)
 		{
+			// The Epic Games Patcher's FalloutNV.exe loads xNVSE from its own
+			// entry point (nvse_steam_loader.dll) and is started by the Epic launcher.
+			if (fnv_exe::known() && fnv_exe::identity().variant->epic_patched)
+			{
+				MessageBoxW(nullptr,
+					L"xNVSE is not running, so New Vegas RTX and most other mods cannot work, and the game can crash or "
+					L"render wrongly.\n\n"
+					L"This is the Epic copy after the Epic Games Patcher. Its FalloutNV.exe loads xNVSE by itself: install "
+					L"xNVSE 6.4.8 or newer into the game folder (nvse_1_4.dll and nvse_steam_loader.dll next to "
+					L"FalloutNV.exe), then start the game from the Epic Games Launcher (Heroic on Linux). Do not use "
+					L"nvse_loader.exe with this executable.",
+					L"New Vegas RTX", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+				return 0;
+			}
 			MessageBoxW(nullptr,
 				L"xNVSE is not running, so New Vegas RTX and most other mods cannot work, and the game can crash or render "
 				L"wrongly.\n\n"
