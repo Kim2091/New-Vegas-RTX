@@ -31,6 +31,7 @@ Which geometry the lens uses, by the file's `Fit` key:
 | `file` | The file's when it passes the check against the mesh; otherwise the fitted geometry when the fit is confident; otherwise the game's scope. |
 | `mesh` | The fitted geometry when the fit is confident; otherwise the game's scope. |
 | `off` | No lens: the game's own scope. |
+| `force` | The file's, always: no check against the mesh, and no `Models` check. For a scope the fit and the mesh check both turn down, where the lens would otherwise be the game's scope. Each decision that uses it is logged as a warning; the lens is only as good as the file's numbers, and it may not sit on a different mesh. A file without geometry is treated as `mesh`. |
 
 A file without `EyepieceCenter` gives no geometry: the fitted geometry is used
 with the file's optics. The fitted values are in the frame of the scope's
@@ -133,7 +134,7 @@ Models = mymod\weapons\myriflemod13.nif
 | `Grain` | `off` = no film grain on the lens | `on` |
 | `Node` | the model node the values are in, for a scope that moves on its own | the root |
 | `Models` | the first-person models the values fit (see below) | no check |
-| `Fit` | `auto`, `file`, `mesh` or `off`: where the geometry comes from (see above) | `auto` |
+| `Fit` | `auto`, `file`, `mesh`, `off` or `force`: where the geometry comes from (see above) | `auto` |
 
 ## The Models check
 
@@ -156,7 +157,10 @@ vanilla file's geometry is used only where that mesh confirms it.
    lens on screen (the fitted geometry, or the file's), and the status line
    says which it is. Change the optics and look as wanted. Moving a geometry
    slider sets the entry's `Fit = file`: your geometry then wins over the
-   mesh's as long as it passes the check against the mesh.
+   mesh's as long as it passes the check against the mesh. **Force this
+   geometry** sets `Fit = force`: your geometry is used even when it fails
+   that check (turning it off leaves `Fit = file`). Geometry changes show
+   after you lower the weapon and aim again.
 3. **Use the fitted geometry** moves the geometry sliders onto the fit and
    sets `Fit = auto` again. **Log the scope fit** measures the mesh again and
    writes every axis it looked at to the log, with the reason each was taken

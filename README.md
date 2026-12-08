@@ -144,7 +144,9 @@ lens cannot be placed with confidence keeps the game's own scope.
   file's geometry is used when the mesh confirms it; the log has one
   `Scopes: fit for ...` line per weapon saying which was used and why. With
   `FitLens=0` the lens file's geometry is used as written, checked only by its
-  `Models` paths. The lens rides the first-person weapon node (or the scope's
+  `Models` paths. A lens file with `Fit = force` (the Scope editor's **Force
+  this geometry**) always uses its own geometry, with no check and a log
+  warning, for a modded scope the fit can't place. The lens rides the first-person weapon node (or the scope's
   own node), so it moves with the gun. Its magnification is the entry's, or
   by default the zoom
   the game would have applied: `tan(fDefaultWorldFOV / 2) / tan(scopeFOV / 2)`,

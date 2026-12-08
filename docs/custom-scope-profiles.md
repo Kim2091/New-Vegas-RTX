@@ -48,6 +48,13 @@ If no vanilla weapon is close, set **Eyepiece X / Y / Z** and the other
 geometry sliders by hand as in step 3, starting from the values in a similar
 profile, then save.
 
+If the copied or hand-set geometry still fails the check against the mesh (the
+log line ends with `the file's geometry fails the mesh check`), turn on
+**Force this geometry** in the Scope editor, or add `Fit = force` to the
+profile's `[Lens]` section. The lens then uses the profile's geometry without
+any check, so lower the weapon and aim again, then adjust the sliders until it
+sits in the scope. The log warns each time a forced lens is used.
+
 ## 1. Find the weapon's profile
 
 1. Equip the weapon and aim through the scope.
@@ -113,7 +120,9 @@ Tips:
 Once you move a geometry slider, your values win over the automatic fit for
 this weapon, as long as they pass a check against the mesh. Your eyepiece must
 sit in an opening, nothing may block the view from your eye to it, and there
-must be free space ahead of the front glass.
+must be free space ahead of the front glass. If they can't pass it (the
+game's scope comes back), turn on **Force this geometry**: your values are then
+used without the check (`Fit = force` in the saved profile).
 
 ## 4. Weapon mods
 
@@ -174,7 +183,8 @@ Common problems:
 
 - **The game's own scope still shows:** the fit wasn't confident and the
   profile has no geometry, or its geometry failed the check against the mesh.
-  Set the eyepiece and the objective by hand, then save.
+  Set the eyepiece and the objective by hand, then save. If the check still
+  turns them down, turn on **Force this geometry** (`Fit = force`).
 - **The scope image is black:** the front glass is inside the scope's
   geometry. Increase **Objective distance**.
 - **The image is too small or too big for the tube:** adjust **Eyepiece
