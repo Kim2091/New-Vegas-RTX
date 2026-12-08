@@ -361,7 +361,7 @@ namespace comp::game::scopes::data
 		constexpr const char* kApertures[] = { "circle", "rectangle", "binocular" };
 		constexpr const char* kVisionModes[] = { "none", "night", "thermal" };
 		constexpr const char* kReticlePlanes[] = { "second", "first" };
-		constexpr const char* kFits[] = { "auto", "file", "mesh", "off" };
+		constexpr const char* kFits[] = { "auto", "file", "mesh", "off", "force" };
 		static_assert(static_cast<int>(std::size(kFits)) == kFitCount);
 
 		// The index of `v` in `names`, or `fallback`.

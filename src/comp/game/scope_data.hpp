@@ -65,11 +65,12 @@
 //   DirtStrength      = 0..1         dirt on the glass ([Scopes] DirtStrength)
 //   Node              = name         the node of the first-person weapon's model the
 //                                    values are in (its root when not given or not found)
-//   Fit               = auto | file | mesh | off   where the geometry keys come from:
+//   Fit               = auto | file | mesh | off | force   where the geometry keys come from:
 //                                    auto, the file's when the weapon's loaded mesh confirms
 //                                    them, else the mesh's; file, the file's when they pass a
 //                                    check against the mesh; mesh, the mesh's only; off, no
-//                                    lens: the game's own scope (auto)
+//                                    lens: the game's own scope; force, the file's always,
+//                                    with no mesh or Models check (logged as a warning) (auto)
 //   Models            = path, ...    the first-person models (relative to meshes\) the
 //                                    values were measured on; used only with [Scopes]
 //                                    FitLens=0, or when the weapon's mesh cannot be read:
@@ -97,7 +98,8 @@ namespace comp::game::scopes::data
 	constexpr int kFitFile = 1;
 	constexpr int kFitMesh = 2;
 	constexpr int kFitOff = 3;
-	constexpr int kFitCount = 4;
+	constexpr int kFitForce = 4;
+	constexpr int kFitCount = 5;
 
 	struct Lens
 	{
@@ -147,7 +149,7 @@ namespace comp::game::scopes::data
 		float dirt = -1.0f;                    // below 0: [Scopes] DirtStrength
 		bool grain = true;                     // Grain = off: the lens shows no film grain
 		char models[768] = {};                 // Models, normalized (normalize_model), comma-separated; empty: no check
-		int fit = kFitAuto;                    // kFitAuto, kFitFile, kFitMesh or kFitOff
+		int fit = kFitAuto;                    // kFitAuto, kFitFile, kFitMesh, kFitOff or kFitForce
 		bool geometry_given = false;           // the entry (or the [Lens] it inherits) gives EyepieceCenter
 	};
 

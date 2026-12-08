@@ -614,7 +614,7 @@ namespace comp::game::scopes
 		// ---- The lens placed from the weapon's mesh ([Scopes] FitLens) -----------
 
 		// How a weapon's lens geometry was chosen.
-		enum class Source : uint8_t { None, FileConfirmed, Fitted, FileMeshCheck, FilePathCheck };
+		enum class Source : uint8_t { None, FileConfirmed, Fitted, FileMeshCheck, FilePathCheck, FileForced };
 
 		// Whether a weapon (with its mods) aims through a lens, and that lens.
 		struct Verdict
@@ -704,8 +704,9 @@ namespace comp::game::scopes
 			data::Lens l;
 			if (!data::resolve(h.form_id, h.mods, l, section) || l.fit == data::kFitOff) return false;
 			// The entry's Models: a weapon drawn with another first-person model
-			// (a mesh replacer's record edit) keeps the game's own scope.
-			if (l.models[0])
+			// (a mesh replacer's record edit) keeps the game's own scope, unless
+			// the entry says Fit = force.
+			if (l.models[0] && l.fit != data::kFitForce)
 			{
 				std::string drawn[2];
 				const int n = fp_models(h.weap, h.mods, drawn);
@@ -2196,6 +2197,7 @@ namespace comp::game::scopes
 			f.glare = l.glare;
 			f.dirt = l.dirt;
 			f.grain = l.grain;
+			f.force_geometry = l.fit == data::kFitForce;
 			strncpy_s(g_ed_texture, l.reticle_texture, _TRUNCATE);
 			strncpy_s(g_ed_models, l.models, _TRUNCATE);
 			f.combination = combination;
@@ -2242,7 +2244,9 @@ namespace comp::game::scopes
 			l.dirt = f.dirt;
 			l.grain = f.grain;
 			strncpy_s(l.reticle_texture, g_ed_texture, _TRUNCATE);
-			l.fit = g_ed_fit;
+			// Force geometry on: Fit = force. Turned off: Fit = file (the
+			// geometry stays the author's, checked against the mesh).
+			l.fit = f.force_geometry ? data::kFitForce : g_ed_fit == data::kFitForce ? data::kFitFile : g_ed_fit;
 			// Models keeps the entry's and adds the model the weapon is drawn
 			// with now.
 			strncpy_s(l.models, g_ed_models, _TRUNCATE);
@@ -2511,6 +2515,14 @@ namespace comp::game::scopes
 				decision = "no lens: no scope presets are installed (the lens folder is empty), so the weapon keeps the game's scope";
 			else if (entry.fit == data::kFitOff)
 				decision = "no lens: the entry keeps the game's scope (Fit = off)";
+			else if (entry.fit == data::kFitForce && entry.geometry_given)
+			{
+				// The author's geometry whatever the mesh says: for a scope
+				// the fit and the mesh check both turn down.
+				src = Source::FileForced;
+				decision = "file geometry, forced (Fit = force): no check against the mesh or the entry's Models; the lens "
+					"may not sit on this weapon's scope";
+			}
 			else if (!f.have_mesh)
 			{
 				const bool listed = !entry.models[0] || nd == 0 || data::lists_model(entry, drawn[0]);
@@ -2592,7 +2604,8 @@ namespace comp::game::scopes
 				line += decision + deltas;
 				const bool fallback = f.status == FitStatus::Fallback;
 				if (fallback) line += "; the game's own scope stays";
-				log(line, fallback ? shared::common::LOG_TYPE::LOG_TYPE_WARN : shared::common::LOG_TYPE::LOG_TYPE_DEFAULT);
+				log(line, fallback || src == Source::FileForced ? shared::common::LOG_TYPE::LOG_TYPE_WARN
+					: shared::common::LOG_TYPE::LOG_TYPE_DEFAULT);
 				if (shared::common::log_verbose() && f.have_mesh)
 				{
 					log(std::format("fit mesh: {}", f.mesh_why));
@@ -3345,12 +3358,10 @@ namespace comp::game::scopes
 			const int section = g_fields.combination ? g_ed_mods : data::kBase;
 			data::Lens l = lens_from_fields();
 			// A geometry value moved by hand: the file's geometry takes over
-			// from the mesh's.
-			if (cfg().fit_lens && geometry_differs(l, g_ed_effective))
-			{
-				g_ed_fit = data::kFitFile;
+			// from the mesh's (Fit = force stays).
+			if (l.fit != data::kFitForce && cfg().fit_lens && geometry_differs(l, g_ed_effective))
 				l.fit = data::kFitFile;
-			}
+			g_ed_fit = l.fit;
 			if (!data::set(g_ed_form, section, l)) return;
 			g_ed_effective = l;
 			g_fit_gen++;
