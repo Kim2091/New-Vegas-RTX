@@ -618,6 +618,11 @@ namespace shared::common
 			// whose entry gives no MarkingColor: the red of the gauss labels.
 			float marking_color[3] = { 1.0f, 0.0f, 0.0f };
 			float marking_radiance = 2.0f;
+			// The mouse look's factor while a lens is up aimed (in play, no
+			// menu), 1 = unchanged; with aim_sensitivity_by_zoom also divided by
+			// the lens's magnification.
+			float aim_sensitivity = 1.0f;
+			bool aim_sensitivity_by_zoom = false;
 		} scopes;
 
 		// [WeaponMotion]: the first-person weapon's own motion while aiming

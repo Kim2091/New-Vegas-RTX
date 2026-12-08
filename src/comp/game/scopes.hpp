@@ -68,7 +68,8 @@
 //     own vision modes);
 //   * input_poll: while a lens is up, the mouse wheel zooms it between the
 //     entry's MinMagnification and MaxMagnification and the game sees no
-//     wheel.
+//     wheel; with [Scopes] AimSensitivity / AimSensitivityByZoom the mouse
+//     movement is scaled (in play, no menu, while aimed).
 //
 // Vision modes: the entry's VisionMode, else night for a weapon whose scope
 // has night vision (flags2 0x1000), else none. [Scopes] VisionKey cycles
