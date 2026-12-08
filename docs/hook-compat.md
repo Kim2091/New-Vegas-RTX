@@ -82,6 +82,26 @@ decal path (`decals`) and the menu-background capture (`menu-bg`, which
 Real-Time Menus patches). These are not hooks; the wrapper only reads
 engine state there, and its feature turns off when the code is not vanilla.
 
+## Freed render passes from other mods
+
+The render-pass dispatcher hook (`scene_graph.cpp`, `dispatch_hk`) skips a
+pass whose first word, the geometry pointer, lies inside FalloutNV.exe. A
+live pass always points at an NiGeometry on the heap, so such a pass was
+freed and its memory reused by another object, whose vtable now sits
+there. The engine would read a shader past that vtable and call through
+garbage.
+
+This was seen in issue #129, with JIP LN NVSE 57.30 and Johnny Guitar NVSE's
+water reflection fix: a freed pass stayed in the reflection's draw list
+across a fast travel. All 11 of the tester's crashes match it. Skipping
+the pass loses one reflection draw instead of crashing; the cause stays in
+the other mod.
+
+The first skip is a WARN naming the caller and its module. Later skips are
+counted as `stalePasses` in the RemixApi scene line. `[Compatibility]
+SkipStaleRenderPasses=0` turns the check off. The check can't see a reused
+pass that starts with a heap pointer.
+
 ## Integrity report
 
 `d3d9.dll` exports `FnvRemix_HookChain` (`shared/fnv_remix_plugin_api.h`):

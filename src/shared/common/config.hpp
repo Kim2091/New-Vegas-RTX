@@ -378,6 +378,15 @@ namespace shared::common
 			bool enabled = true;
 		} skinning;
 
+		struct compatibility_settings
+		{
+			// Skip a render pass whose geometry pointer lies inside
+			// FalloutNV.exe: the pass was freed and its memory reused (issue
+			// #129, JIP LN + Johnny Guitar water reflections). A real
+			// NiGeometry is always on the heap.
+			bool skip_stale_render_passes = true;
+		} compatibility;
+
 		struct lights_settings
 		{
 			bool enabled = true;

@@ -194,6 +194,9 @@ namespace shared::common
 		// [Skinning]
 		skinning.enabled = get_bool("Skinning", "Enabled", true);
 
+		// [Compatibility]
+		compatibility.skip_stale_render_passes = get_bool("Compatibility", "SkipStaleRenderPasses", true);
+
 		// [Lights]
 		lights.enabled = get_bool("Lights", "Enabled", true);
 		lights.intensity_percent = get_int("Lights", "IntensityPercent", 100);

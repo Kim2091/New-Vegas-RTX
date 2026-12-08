@@ -3390,7 +3390,7 @@ namespace comp::game::scene_statics
 				"unseen {}, movers {}, absorbed {}, small {}, geos {}{}) hidden={} "
 				"shown={} polled={} deferred={} [{}] stale={} | refused[{}] (new +{}) | cells={} ownerMap={}/{} pins={} "
 				"uploadKiB={} bufferMismatch={} windowMismatch={} | handshake waits={} "
-				"timeouts={} skippedDead={} | faults={}{}",
+				"timeouts={} skippedDead={} stalePasses={} | faults={}{}",
 				g_c.discovered, candidates, unrecorded, backoff, anchor_tries, queued, g_claimed, g_c.created,
 				g_c.create_failed, claims, g_live, hidden, switch_leaves,
 				g_meshes.size(), g_c.meshes_built, g_c.meshes_shared, g_mats.size(), g_c.materials_built,
@@ -3405,7 +3405,7 @@ namespace comp::game::scene_statics
 				g_c.stale_records, reasons.empty() ? std::string("-") : reasons, g_c.refused_new,
 				g_cells.size(), nvse_link::facts().owners, nvse_link::facts().owner_geos, nvse_link::facts().pins,
 				g_c.upload_bytes >> 10, g_c.buffer_mismatch, g_c.window_mismatch,
-				hs.resolve_waits, hs.resolve_wait_timeouts, hs.resolves_skipped_dead, faults,
+				hs.resolve_waits, hs.resolve_wait_timeouts, hs.resolves_skipped_dead, hs.stale_passes, faults,
 				(g_draw_instance ? std::format(" drawInstance={}", g_c.di_draws) : std::string()) +
 					std::format(" hiddenBy[appCulled {} cellCulled {} detached {} disabled {} rootSwap {} switchOff {}]",
 						g_c.hidden_by[0], g_c.hidden_by[1], g_c.hidden_by[2], g_c.hidden_by[3], g_c.hidden_by[4],

@@ -440,6 +440,7 @@ namespace comp::game::scene_graph
 		uint64_t deaths = 0;
 		uint64_t deaths_off_thread = 0;   // not on the render thread
 		uint64_t passes_off_thread = 0;   // dispatcher calls not on the render thread (passed through)
+		uint64_t stale_passes = 0;        // freed render passes skipped ([Compatibility] SkipStaleRenderPasses)
 		// Handshake: destructors that waited for a read of their own
 		// geometry, waits that hit the cap, and reads that found their
 		// geometry already dead.
