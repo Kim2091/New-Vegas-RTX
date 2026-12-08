@@ -305,7 +305,11 @@ equipped scoped weapon's entry live (its **Editing** line names the weapon,
 its installed mods and the section). Changing a value on a weapon without an
 entry creates one. **Only for these weapon mods** sends the values to the
 installed combination's section instead of `[Lens]`. **Save scope** writes the
-file; **Reload scope files** reads every file again.
+file; **Reload scope files** reads every file again. **Show the lens in the
+world** (not saved, off at start) draws the lens as it goes out over the game
+while the Remix menu is open: eyepiece and radius, axis, up, objective and
+radius, eye point; the part a changed field moves is highlighted. Edits apply
+while aiming too, as long as the weapon keeps a lens.
 
 - **Engine hooks** (installed at startup when the setting is on; each one
   passes through for anything but a weapon with a lens entry):

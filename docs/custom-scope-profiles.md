@@ -104,6 +104,15 @@ game's own scope still shows, adjust the geometry:
 Values are in game units (about 1.43 cm each), in the weapon model's own space,
 so they stay right however you hold the weapon.
 
+Turn on **Show the lens in the world** at the top of the Scope editor to see
+the geometry drawn over the game while the menu is open: the eyepiece and its
+radius in cyan, the axis in yellow, the reticle's up in green, the front glass
+and its radius in magenta, and the eye point in orange. The part a slider
+moves lights up while you drag it. It needs a lens up: aim, or hold the weapon
+at the hip with **Scope lens at the hip** on. While you aim, the eye point sits
+on the camera, so the top-left line gives the camera's distance from it
+instead. The toggle is not saved.
+
 Tips:
 
 - Change one slider at a time, in small steps, and watch the scope.

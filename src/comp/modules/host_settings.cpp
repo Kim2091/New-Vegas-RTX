@@ -89,6 +89,8 @@ namespace comp::host_settings
 		std::string s_scope_text = "no scoped weapon equipped";
 		const char* s_scope_labels[1] = { "no scoped weapon equipped" };
 		uint32_t s_scope_generation = 0;
+		// The scope editor's "Show the lens in the world" (no ini key, off at start).
+		bool s_scope_overlay = false;
 
 		PFN_remixapi_RegisterHostSetting       s_register = nullptr;
 		PFN_remixapi_GetHostSettingsGeneration s_get_generation = nullptr;
@@ -428,12 +430,30 @@ namespace comp::host_settings
 			shared::common::ffp_state::get().set_enabled(v != 0.0);
 		}
 
+		// The lens overlay's part a scope editor field moves.
+		game::scopes::editor::Part scope_part(const char* key)
+		{
+			using game::scopes::editor::Part;
+			static constexpr struct { const char* prefix; Part part; } kParts[] = {
+				{ "FNV.Scope.EyepieceRadius", Part::EyepieceRadius }, { "FNV.Scope.Eyepiece", Part::Eyepiece },
+				{ "FNV.Scope.Axis", Part::Axis }, { "FNV.Scope.Up", Part::Up },
+				{ "FNV.Scope.ObjectiveDistance", Part::ObjectiveDistance },
+				{ "FNV.Scope.ObjectiveRadius", Part::ObjectiveRadius }, { "FNV.Scope.EyeRelief", Part::EyeRelief },
+				{ "FNV.Scope.Aperture", Part::EyepieceRadius }, { kScopeNode, Part::All },
+				{ "FNV.Scope.ForceGeometry", Part::All }, { "FNV.Scope.Combination", Part::All },
+			};
+			for (const auto& p : kParts)
+				if (std::strncmp(key, p.prefix, std::strlen(p.prefix)) == 0) return p.part;
+			return Part::None;
+		}
+
 		// The light pass reads game.hpp's copies, taken from the ini at startup.
 		// A scope editor field: the equipped weapon's lens entry follows it.
 		void hook_scope_field(IDirect3DDevice9*, Setting& s, double v)
 		{
 			write_field(s, v);
 			game::scopes::editor::changed();
+			game::scopes::editor::overlay_touch(scope_part(s.key));
 		}
 
 		// A scope editor slider: no ini key; the entry is written by Save.
@@ -912,6 +932,12 @@ namespace comp::host_settings
 				constexpr const char* kUp = "The reticle's up direction.";
 				add_info(E, kInfoScope, "Editing", s_scope_labels,
 					"The equipped scoped weapon, its installed mods and the section of its lens file the values go to.");
+				add(E, nullptr, "FNV.Scope.Overlay", "Show the lens in the world", Kind::Bool, Apply::Live,
+					&s_scope_overlay, 0.0, 0.0, 1.0, 0.0,
+					"While this menu is open, draws the lens over the game: the eyepiece and its radius (cyan), the "
+					"axis (yellow), the reticle's up (green), the objective and its radius (magenta) and the eye point "
+					"(orange). The part a field moves lights up while it changes. Needs a lens up: aimed, or at the "
+					"hip with [Scopes] LensAlways. Not saved; off at start.");
 				add_scope_float("FNV.Scope.EyepieceX", "Eyepiece X", &sf.eyepiece[0], -60.0f, 60.0f, 0.01, kSpace);
 				add_scope_float("FNV.Scope.EyepieceY", "Eyepiece Y", &sf.eyepiece[1], -60.0f, 60.0f, 0.01, kSpace);
 				add_scope_float("FNV.Scope.EyepieceZ", "Eyepiece Z", &sf.eyepiece[2], -60.0f, 60.0f, 0.01, kSpace);
@@ -1448,6 +1474,7 @@ namespace comp::host_settings
 		// the menu state, with no round trip.
 		auto& bridge = shared::common::remix_api::get().m_bridge;
 		const bool menu_open = bridge.GetUIState && bridge.GetUIState() != REMIXAPI_UI_STATE_NONE;
+		game::scopes::editor::overlay(s_scope_overlay && menu_open);
 		static bool s_menu_was_open = false;
 		const bool closed_now = s_menu_was_open && !menu_open;
 		s_menu_was_open = menu_open;

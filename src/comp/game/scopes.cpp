@@ -2141,6 +2141,38 @@ namespace comp::game::scopes
 		std::string g_status = "no scoped weapon equipped";
 		uint32_t g_status_gen = 0;
 
+		// ---- The editor's lens overlay -----------------------------------------------
+
+		// The lens as it last went out (render frame) and the camera it went
+		// out with; recorded only while the overlay is on.
+		struct Overlay
+		{
+			bool on = false;
+			bool have = false;
+			UINT frame = 0;
+			remixapi_CameraInfoLensEXT lens = {};
+			D3DMATRIX view = {};
+			D3DMATRIX proj = {};
+			double k = 1.0;                       // render units per entry unit
+			editor::Part part = editor::Part::None;
+			ULONGLONG part_ms = 0;                // when the part's field last changed
+		};
+		Overlay g_ov;
+		constexpr ULONGLONG kOverlayHighlightMs = 1500;
+
+		void overlay_capture(const D3DMATRIX& view, const remixapi_CameraInfoLensEXT& lo, double k)
+		{
+			const float* proj = game::get_renderer_matrix(RENDERER_PROJ_OFF);
+			if (!proj) return;
+			g_ov.proj = stable_origin::device_projection(*reinterpret_cast<const D3DMATRIX*>(proj));
+			g_ov.view = view;
+			g_ov.lens = lo;
+			g_ov.lens.pNext = nullptr;
+			g_ov.k = k;
+			g_ov.frame = api::frame();
+			g_ov.have = true;
+		}
+
 		void set_status(std::string s)
 		{
 			if (s == g_status) return;
@@ -2656,12 +2688,21 @@ namespace comp::game::scopes
 		}
 
 		// The verdict the hooks see: the session's for the held weapon, moved on
-		// only while not aiming or when the weapon or its mods change.
+		// only while not aiming or when the weapon or its mods change. While
+		// aiming, a new decision that keeps the weapon a lens (an editor edit,
+		// a reload) still moves the lens's values on: the hooks only ask
+		// whether there is a lens, and that answer stays.
 		void latch(const Held& h)
 		{
 			const bool target = h.weap && h.shown && !h.optic;
 			const uint64_t key = target ? fit_key(h.form_id, h.mods) : ~0ull;
-			if (key == g_latched_key && h.aiming) return;
+			if (key == g_latched_key && h.aiming)
+			{
+				if (g_latched.usable)
+					if (const auto it = g_verdicts.find(key); it != g_verdicts.end() && it->second.usable)
+						g_latched = it->second;
+				return;
+			}
 			g_latched_key = key;
 			const auto it = g_verdicts.find(key);
 			g_latched = it != g_verdicts.end() ? it->second : Verdict{};
@@ -3235,6 +3276,9 @@ namespace comp::game::scopes
 				g_faults ? std::format("; {} reads faulted since startup", g_faults) : std::string()));
 		}
 
+		// The editor's overlay shows the lens even while it is held back below.
+		if (g_ov.on && !h.optic) overlay_capture(device_view, lo, k);
+
 		// A telescopic scope at the hip or during the aim-in is held back while
 		// no light reaches the camera through it; a locked aim always sends it.
 		if (!h.optic && lo.kind == REMIXAPI_CAMERA_LENS_KIND_TELESCOPIC && !locked)
@@ -3468,6 +3512,170 @@ namespace comp::game::scopes
 		{
 			count = g_node_count;
 			return g_node_labels;
+		}
+
+		void overlay(bool on)
+		{
+			if (on == g_ov.on) return;
+			g_ov.on = on;
+			g_ov.have = false;
+			g_ov.part = Part::None;
+		}
+
+		void overlay_touch(Part part)
+		{
+			if (!g_ov.on) return;
+			g_ov.part = part;
+			g_ov.part_ms = GetTickCount64();
+		}
+
+		void overlay_draw()
+		{
+			if (!g_ov.on) return;
+			ImDrawList* dl = ImGui::GetForegroundDrawList();
+			const ImVec2 screen = ImGui::GetIO().DisplaySize;
+			const ImU32 kText = IM_COL32(255, 255, 255, 230);
+			const ImU32 kShadow = IM_COL32(0, 0, 0, 200);
+			const auto text = [&](ImVec2 at, ImU32 col, const std::string& s) {
+				dl->AddText(ImVec2(at.x + 1.0f, at.y + 1.0f), kShadow, s.c_str());
+				dl->AddText(at, col, s.c_str());
+			};
+			const float line_h = ImGui::GetTextLineHeightWithSpacing();
+			ImVec2 legend = { 16.0f, 16.0f };
+			const auto legend_line = [&](ImU32 col, const std::string& s) {
+				text(legend, col, s);
+				legend.y += line_h;
+			};
+			legend_line(kText, std::string("Lens overlay: ") + g_status);
+
+			// The lens must have gone out within the last two frames.
+			const remixapi_CameraInfoLensEXT& lo = g_ov.lens;
+			if (!g_ov.have || static_cast<UINT>(api::frame() - g_ov.frame) > 2u || screen.x <= 0.0f || screen.y <= 0.0f)
+			{
+				legend_line(IM_COL32(255, 200, 80, 230), "No lens to show: aim the weapon (or hold it at the hip with "
+					"[Scopes] LensAlways), in first person. A weapon the fit turns down needs Force this geometry.");
+				return;
+			}
+
+			const Part active = GetTickCount64() - g_ov.part_ms < kOverlayHighlightMs ? g_ov.part : Part::None;
+			const auto lit = [&](Part p) { return active == Part::All || active == p; };
+			const auto color = [&](Part p, int r, int g, int b) {
+				const int a = lit(p) ? 255 : (active == Part::None ? 220 : 110);
+				return lit(p) ? IM_COL32((std::min)(255, r + 80), (std::min)(255, g + 80), (std::min)(255, b + 80), a)
+					: IM_COL32(r, g, b, a);
+			};
+			const auto thick = [&](Part p) { return lit(p) ? 4.0f : 1.5f; };
+
+			// Render frame -> view space (row vectors), clipped at a near plane,
+			// then the projection.
+			const D3DMATRIX& v = g_ov.view;
+			const D3DMATRIX& pm = g_ov.proj;
+			const double z_near = 0.05 * stable_origin::scale();
+			const auto to_view = [&](V3 p) {
+				return V3{ p.x * v.m[0][0] + p.y * v.m[1][0] + p.z * v.m[2][0] + v.m[3][0],
+					p.x * v.m[0][1] + p.y * v.m[1][1] + p.z * v.m[2][1] + v.m[3][1],
+					p.x * v.m[0][2] + p.y * v.m[1][2] + p.z * v.m[2][2] + v.m[3][2] };
+			};
+			const auto to_screen = [&](V3 q) {
+				const double cx = q.x * pm.m[0][0] + q.y * pm.m[1][0] + q.z * pm.m[2][0] + pm.m[3][0];
+				const double cy = q.x * pm.m[0][1] + q.y * pm.m[1][1] + q.z * pm.m[2][1] + pm.m[3][1];
+				const double cw = q.x * pm.m[0][3] + q.y * pm.m[1][3] + q.z * pm.m[2][3] + pm.m[3][3];
+				const double w = cw > 1e-9 ? cw : 1e-9;
+				return ImVec2(static_cast<float>((cx / w * 0.5 + 0.5) * screen.x),
+					static_cast<float>((0.5 - cy / w * 0.5) * screen.y));
+			};
+			const auto segment = [&](V3 a, V3 b, ImU32 col, float t) {
+				V3 va = to_view(a), vb = to_view(b);
+				if (va.z < z_near && vb.z < z_near) return;
+				if (va.z < z_near) va = add(va, mul(sub(vb, va), (z_near - va.z) / (vb.z - va.z)));
+				else if (vb.z < z_near) vb = add(vb, mul(sub(va, vb), (z_near - vb.z) / (va.z - vb.z)));
+				dl->AddLine(to_screen(va), to_screen(vb), col, t);
+			};
+			const auto point = [&](V3 p, ImU32 col, float r, const std::string& label) {
+				const V3 q = to_view(p);
+				if (q.z < z_near) return false;
+				const ImVec2 s = to_screen(q);
+				dl->AddCircleFilled(s, r, col);
+				if (!label.empty()) text(ImVec2(s.x + r + 4.0f, s.y - line_h * 0.5f), col, label);
+				return true;
+			};
+
+			V3 axis = { lo.axis.x, lo.axis.y, lo.axis.z };
+			V3 up = { lo.up.x, lo.up.y, lo.up.z };
+			if (!unit(axis)) return;
+			up = sub(up, mul(axis, dot(up, axis)));
+			if (!unit(up)) return;
+			const V3 right = { axis.y * up.z - axis.z * up.y, axis.z * up.x - axis.x * up.z, axis.x * up.y - axis.y * up.x };
+			const V3 eyepiece = { lo.eyepieceCenter.x, lo.eyepieceCenter.y, lo.eyepieceCenter.z };
+			const V3 objective = add(eyepiece, mul(axis, lo.objectiveDistance));
+			const V3 eye = sub(eyepiece, mul(axis, lo.eyeRelief));
+			const double k = g_ov.k > 0.0 ? g_ov.k : 1.0;
+
+			// A circle of radius r around c across the axis, offset by `dx` radii
+			// along `right`.
+			const auto circle = [&](V3 c, double r, double dx, ImU32 col, float t) {
+				constexpr int kSegments = 64;
+				V3 prev = {};
+				for (int i = 0; i <= kSegments; i++)
+				{
+					const double a = 6.283185307179586 * i / kSegments;
+					const V3 p = add(c, add(mul(right, r * (dx + std::cos(a))), mul(up, r * std::sin(a))));
+					if (i) segment(prev, p, col, t);
+					prev = p;
+				}
+			};
+
+			// The eyepiece: its aperture (circle, rectangle or two circles).
+			const double er = lo.eyepieceRadius;
+			const ImU32 eye_col = color(Part::EyepieceRadius, 60, 200, 255);
+			const float eye_t = (std::max)(thick(Part::EyepieceRadius), thick(Part::Eyepiece));
+			if (lo.aperture == REMIXAPI_CAMERA_LENS_APERTURE_RECTANGLE)
+			{
+				const double hw = er * lo.apertureAspect;
+				const V3 c[4] = { add(eyepiece, add(mul(right, -hw), mul(up, -er))),
+					add(eyepiece, add(mul(right, hw), mul(up, -er))), add(eyepiece, add(mul(right, hw), mul(up, er))),
+					add(eyepiece, add(mul(right, -hw), mul(up, er))) };
+				for (int i = 0; i < 4; i++) segment(c[i], c[(i + 1) & 3], eye_col, eye_t);
+			}
+			else if (lo.aperture == REMIXAPI_CAMERA_LENS_APERTURE_BINOCULAR)
+			{
+				circle(eyepiece, er, -lo.apertureAspect, eye_col, eye_t);
+				circle(eyepiece, er, lo.apertureAspect, eye_col, eye_t);
+			}
+			else circle(eyepiece, er, 0.0, eye_col, eye_t);
+			// The eyepiece radius as a spoke along `right`.
+			segment(eyepiece, add(eyepiece, mul(right, er)), eye_col, thick(Part::EyepieceRadius));
+			point(eyepiece, color(Part::Eyepiece, 60, 200, 255), lit(Part::Eyepiece) ? 6.0f : 4.0f,
+				std::format("eyepiece r {:.2f}", er / k));
+
+			// The objective, its radius, and the axis from the eye point through it.
+			const ImU32 obj_col = color(Part::ObjectiveRadius, 255, 80, 220);
+			circle(objective, lo.objectiveRadius, 0.0, obj_col, thick(Part::ObjectiveRadius));
+			segment(objective, add(objective, mul(right, lo.objectiveRadius)), obj_col, thick(Part::ObjectiveRadius));
+			point(objective, color(Part::ObjectiveDistance, 255, 80, 220), lit(Part::ObjectiveDistance) ? 6.0f : 4.0f,
+				std::format("objective d {:.2f} r {:.2f}", lo.objectiveDistance / k, lo.objectiveRadius / k));
+			const ImU32 axis_col = color(Part::Axis, 255, 220, 60);
+			segment(eye, objective, axis_col, thick(Part::Axis));
+			segment(objective, add(objective, mul(axis, (std::max)(lo.objectiveDistance * 0.5, er * 4.0))), axis_col,
+				thick(Part::Axis));
+			if (lit(Part::ObjectiveDistance))
+				segment(eyepiece, objective, color(Part::ObjectiveDistance, 255, 80, 220), thick(Part::ObjectiveDistance));
+
+			// The reticle's up direction.
+			segment(eyepiece, add(eyepiece, mul(up, er * 1.6)), color(Part::Up, 80, 255, 120), thick(Part::Up));
+
+			// The eye point: on the camera once the aim is aligned, so it may not
+			// be on screen; the legend gives the camera's distance from it.
+			const ImU32 relief_col = color(Part::EyeRelief, 255, 150, 40);
+			if (lit(Part::EyeRelief)) segment(eye, eyepiece, relief_col, thick(Part::EyeRelief));
+			point(eye, relief_col, lit(Part::EyeRelief) ? 6.0f : 4.0f, std::format("eye point (relief {:.2f})",
+				lo.eyeRelief / k));
+			const V3 cam = view_position(v);
+			const V3 off = mul(sub(cam, eye), 1.0 / k);
+			const double along = dot(off, axis);
+			legend_line(relief_col, std::format("Camera from the eye point: {:.2f} along the axis, {:.2f} across (entry "
+				"units)", along, len(sub(off, mul(axis, along)))));
+			legend_line(kText, "Cyan eyepiece, yellow axis, green up, magenta objective, orange eye point.");
 		}
 	}
 }
