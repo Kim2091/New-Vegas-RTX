@@ -48,7 +48,8 @@ The wrapper is built on xoxor4d's
   addresses and are switched off on any other executable. **Epic Games Store
   copies** (1.4.0.1338) must be run through the
   [Epic Games Patcher](https://www.nexusmods.com/newvegas/mods/81281) first,
-  which turns the executable back into 1.4.0.525.
+  which turns the executable back into 1.4.0.525 (see "Epic Games Store
+  copies" below).
 - [xNVSE](https://github.com/xNVSE/NVSE) 6.4.8 or newer.
 - The RTX Remix runtime and bridge from a New Vegas RTX release package, or
   built from the `runtime/` submodule (see "Building from source"). The wrapper
@@ -80,6 +81,42 @@ background, cut detection) are off, and `[NvseLink]` in the log says why.
 With Mod Organizer 2, files that belong in the game folder can be installed
 with Root Builder; `remix-comp.ini` is read from the folder that holds the
 wrapper's `d3d9.dll`.
+
+### Epic Games Store copies
+
+After the [Epic Games Patcher](https://www.nexusmods.com/newvegas/mods/81281),
+the Epic copy works like the Steam and GOG ones, with these differences:
+
+- **Game folder.** The game folder is the language folder that holds
+  `FalloutNV.exe`, for example `Fallout New Vegas English`. Install xNVSE and
+  New Vegas RTX there.
+- **Starting the game.** Start it from the Epic Games Launcher, or from Heroic
+  on Linux, not with `nvse_loader.exe`. The patched `FalloutNV.exe` loads
+  xNVSE by itself through `nvse_steam_loader.dll`, which comes with xNVSE.
+- **The patcher's Epic check.** The patched executable checks for the Epic
+  launcher early at startup. If the check fails, the game closes before its
+  window opens, with no message from the game itself. It needs:
+  - the Epic Games Launcher's registry key `HKEY_CLASSES_ROOT\com.epicgames.launcher`;
+  - `EOSSDK-Win32-Shipping.dll` in the game folder (the Epic copy ships it);
+  - a start by the Epic launcher. Started any other way, the game asks the
+    Epic Games Launcher to start it again and closes.
+
+  New Vegas RTX checks the first two at startup. If one is missing, it shows a
+  message box and writes the reason to `remix-comp.log`.
+- **Linux (Heroic or Wine).** Heroic does not create the launcher's registry
+  key, so add it to the game's Wine prefix once:
+
+  ```
+  WINEPREFIX="<the game's prefix>" wine reg add 'HKCR\com.epicgames.launcher' /ve /d 'URL:com.epicgames.launcher Protocol' /f
+  ```
+
+  Then start the game from Heroic, which passes the launcher's `-EpicPortal`
+  argument.
+- **Settings and saves.** The game's INIs (`Fallout.ini`, `FalloutPrefs.ini`,
+  `FalloutCustom.ini`) and saves are in `Documents\My Games\FalloutNV_Epic`,
+  not in `FalloutNV`. Change INI settings there. The wrapper reads its INI
+  snapshot and the archive list from that folder. `plugins.txt` stays in
+  `%LOCALAPPDATA%\FalloutNV`.
 
 ### Setup checklist
 
@@ -448,7 +485,8 @@ remix-comp.ini   Default configuration
 
 - Only `FalloutNV.exe` 1.4.0.525 is supported: Steam, GOG, or an Epic Games
   Store copy after the
-  [Epic Games Patcher](https://www.nexusmods.com/newvegas/mods/81281). The
+  [Epic Games Patcher](https://www.nexusmods.com/newvegas/mods/81281), started
+  from the Epic Games Launcher or Heroic (see "Epic Games Store copies"). The
   unpatched Epic executable (1.4.0.1338) is a different compile of the game,
   so none of the engine addresses the mod uses match. On it the engine
   features and the xNVSE plugin stay off, so the world does not render, and
