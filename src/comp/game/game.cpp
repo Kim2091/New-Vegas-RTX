@@ -1365,9 +1365,10 @@ namespace comp::game
 		else
 		{
 			shared::common::log("Game", std::format("UNKNOWN FalloutNV.exe (timestamp 0x{:08X}, image 0x{:X}, .rsrc 0x{:016X}, "
-				"store import '{}'{}; no match on: {}). Engine features are OFF: no hooks, patches or engine reads. "
-				"Supported: FalloutNV.exe 1.4.0.525 (GOG or Steam).",
-				exe.timestamp, exe.size_of_image, exe.rsrc_fnv1a, exe.store_import, steamstub, exe.mismatch),
+				"store import '{}'{}; no match on: {}; imports: {}). Engine features are OFF: no hooks, patches or engine "
+				"reads, and the mod's xNVSE plugin does not load, so the game world is not path traced. "
+				"Supported: FalloutNV.exe 1.4.0.525 (GOG or Steam). The Epic Games Store version is not supported.",
+				exe.timestamp, exe.size_of_image, exe.rsrc_fnv1a, exe.store_import, steamstub, exe.mismatch, exe.imports),
 				shared::common::LOG_TYPE::LOG_TYPE_ERROR, true);
 		}
 
