@@ -7,6 +7,7 @@
 #include "session_files.hpp"
 
 #include "shared/common/remix_api.hpp"
+#include "shared/fnv_exe.hpp"
 
 namespace comp::game::fault_report
 {
@@ -115,12 +116,14 @@ namespace comp::game::fault_report
 		// up, and the world may never render on such an executable.
 		DWORD WINAPI unknown_exe_box(LPVOID)
 		{
-			MessageBoxW(nullptr,
-				L"This FalloutNV.exe is not a version New Vegas RTX supports.\n\n"
+			const std::wstring text = std::wstring(fnv_exe::identity().epic
+				? L"This is the Epic Games Store FalloutNV.exe (1.4.0.1338), which New Vegas RTX does not support.\n\n"
+				: L"This FalloutNV.exe is not a version New Vegas RTX supports.\n\n") +
 				L"Supported: FalloutNV.exe 1.4.0.525 from Steam or GOG (the FNV 4GB Patcher is fine).\n"
 				L"The Epic Games Store version is not supported.\n\n"
 				L"On this executable the mod's engine features and its xNVSE plugin are off, so the game world "
-				L"does not render and the game can crash. Use the Steam or GOG version of the game.",
+				L"does not render and the game can crash. Use the Steam or GOG version of the game.";
+			MessageBoxW(nullptr, text.c_str(),
 				L"New Vegas RTX", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
 			return 0;
 		}
