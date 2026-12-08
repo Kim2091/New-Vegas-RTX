@@ -33,7 +33,8 @@ Write for players and mod authors: say what a thing does and how to use it.
   the build tells you which page to fix.
 - `docs/gen/`: the build hooks (`hooks.py`) and the settings reference
   generator (`ini_reference.py`). The generated page is never committed.
-- `docs/PARKED.md` is internal and not published.
+- `docs/PARKED.md` and `docs/MAINTAINING.md` (when the site goes live, and
+  what to do then) are internal and not published.
 
 ## Preview
 
