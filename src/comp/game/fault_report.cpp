@@ -62,6 +62,12 @@ namespace comp::game::fault_report
 			{ "RealTimeMenus.dll", nullptr, "Real Time Menus" },
 			{ "MobilePipBoyLight.dll", nullptr, "Mobile Pip-Boy Light" },
 			{ "Fallout Shader Loader.dll", nullptr, "Shader Loader" },
+			// Register INTZ depth through NvAPI, which the bridge refuses (the
+			// docs' root-cause table); crashed at startup in 1.0.3 and earlier.
+			{ "DepthResolve.dll", nullptr, "Depth Resolve - NVSE" },
+			{ "BetterFlashlightNVSE.dll", nullptr, "Better Flashlight NVSE" },
+			// Stack overflow at startup in xNVSE's expression parser.
+			{ "improved_console.dll", nullptr, "Improved Console" },
 			{ nullptr, "ReShade", "ReShade" },
 		};
 

@@ -61,6 +61,9 @@ The wrapper checks for known conflicting DLLs in `src/comp/game/fault_report.cpp
 - `RealTimeMenus.dll`
 - `MobilePipBoyLight.dll`
 - `Fallout Shader Loader.dll`
+- `DepthResolve.dll`
+- `BetterFlashlightNVSE.dll`
+- `improved_console.dll`
 - Any DLL whose version resource `ProductName` is `ReShade`
 
 It also reports code sites patched by other modules. Each conflict is designed to fail gracefully where possible (a feature turns off instead of hanging or producing a black frame).
