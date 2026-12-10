@@ -3,7 +3,7 @@
 //   creatures\dog\rex_skullcap.nif "##SkullCap:0"            0x1043 (blend, Zero / SrcColor)
 //   weapons\2handrifle\plasmarifle02.nif "##PLRGlassTube:0"  0x100D (blend, SrcAlpha / One)
 //   creatures\dog\rex.nif "Mouth:0"                          0x12EC (test only, SrcAlpha / InvSrcAlpha unused)
-// Builds natively (no Windows headers): see build_test.sh.
+// Builds natively (no Windows headers): see build_test.bat.
 #include "../../src/comp/game/alpha_flags.hpp"
 
 #include <cstdio>
