@@ -93,8 +93,8 @@ namespace comp
 			const auto& cfg = shared::common::config::get().sun_cycle;
 			if (!enabled || cfg.disc_size_scale <= 0.0f)
 			{
-				if (s_sun_size.last[0]) { s_sun_size.push("0.545"); s_sun_size.forget(); }
-				if (s_sun_soft.last[0]) { s_sun_soft.push("0.00"); s_sun_soft.forget(); }
+				if (s_sun_size.last[0]) { s_sun_size.push("3.0"); s_sun_size.forget(); }
+				if (s_sun_soft.last[0]) { s_sun_soft.push("0.2725"); s_sun_soft.forget(); }
 				return;
 			}
 
@@ -111,7 +111,7 @@ namespace comp
 			}
 			else if (s_sun_soft.last[0])
 			{
-				s_sun_soft.push("0.00");
+				s_sun_soft.push("0.2725");
 				s_sun_soft.forget();
 			}
 		}

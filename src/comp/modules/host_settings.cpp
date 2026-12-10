@@ -1084,7 +1084,7 @@ namespace comp::host_settings
 			add_float("SunCycle", "SunCycle", "DiscSizeScale", "Sun disc size (x the game's)", L,
 				&c.sun_cycle.disc_size_scale, 1.0f, 0.0f, 10.0f, 0.05,
 				"The sun disc is drawn as large as the game draws its sun (about 6 deg across at noon, 9 deg when "
-				"lower) times this. 0 = Remix's own Sun Size (0.545 deg, the real sun).");
+				"lower) times this. 0 = Remix's own Sun Size (3 deg).");
 			add_float("SunCycle", "SunCycle", "ShadowSoftnessDeg", "Sun shadow softness (deg)", L,
 				&c.sun_cycle.shadow_softness_deg, 0.27f, 0.0f, 10.0f, 0.01,
 				"While the disc follows the game, the sun's shadows keep this softness (the light's angular radius) "
