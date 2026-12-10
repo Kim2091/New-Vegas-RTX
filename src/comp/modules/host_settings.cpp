@@ -1081,6 +1081,14 @@ namespace comp::host_settings
 			// ---- [SunCycle] / [MoonCycle] ----
 			add_bool("SunCycle", "SunCycle", "Enabled", "Drive the sun from the game", L, &c.sun_cycle.enabled, true,
 				"Push the engine's sun direction to rtx.atmosphere.sun* every frame. Off = Remix defaults.");
+			add_float("SunCycle", "SunCycle", "DiscSizeScale", "Sun disc size (x the game's)", L,
+				&c.sun_cycle.disc_size_scale, 1.0f, 0.0f, 10.0f, 0.05,
+				"The sun disc is drawn as large as the game draws its sun (about 6 deg across at noon, 9 deg when "
+				"lower) times this. 0 = Remix's own Sun Size (0.545 deg, the real sun).");
+			add_float("SunCycle", "SunCycle", "ShadowSoftnessDeg", "Sun shadow softness (deg)", L,
+				&c.sun_cycle.shadow_softness_deg, 0.27f, 0.0f, 10.0f, 0.01,
+				"While the disc follows the game, the sun's shadows keep this softness (the light's angular radius) "
+				"instead of following the large disc. 0.27 is the real sun. 0 = shadows follow the disc.");
 			add_bool("MoonCycle", "MoonCycle", "Enabled", "Drive the moon from the game", L, &c.moon_cycle.enabled, true,
 				"Push the engine's moon direction to rtx.atmosphere.moon0.* every frame. Off = Remix defaults.");
 

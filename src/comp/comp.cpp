@@ -52,6 +52,8 @@ namespace comp
 
 		static pushed_value s_sun_elev   { "rtx.atmosphere.sunElevation" };
 		static pushed_value s_sun_rot    { "rtx.atmosphere.sunRotation" };
+		static pushed_value s_sun_size   { "rtx.atmosphere.sunSize" };
+		static pushed_value s_sun_soft   { "rtx.atmosphere.sunShadowSoftnessDeg" };
 		static pushed_value s_moon_on    { "rtx.atmosphere.moon0.enabled" };
 		static pushed_value s_moon_elev  { "rtx.atmosphere.moon0.elevation" };
 		static pushed_value s_moon_rot   { "rtx.atmosphere.moon0.rotation" };
@@ -83,8 +85,40 @@ namespace comp
 				shared::common::LOG_TYPE::LOG_TYPE_STATUS, true);
 		}
 
+		// The sun disc as large as the game draws its sun ([SunCycle] DiscSizeScale), with the shadows kept at
+		// [SunCycle] ShadowSoftnessDeg. Off (or the scale at 0), the two go back to Remix's defaults, but only
+		// if this pushed them, so a value set in rtx.conf stays.
+		static void update_sun_disc(bool enabled)
+		{
+			const auto& cfg = shared::common::config::get().sun_cycle;
+			if (!enabled || cfg.disc_size_scale <= 0.0f)
+			{
+				if (s_sun_size.last[0]) { s_sun_size.push("0.545"); s_sun_size.forget(); }
+				if (s_sun_soft.last[0]) { s_sun_soft.push("0.00"); s_sun_soft.forget(); }
+				return;
+			}
+
+			float diameter;
+			if (!game::try_get_sun_disc_diameter(diameter)) return;
+
+			char buf[32];
+			snprintf(buf, sizeof(buf), "%.2f", diameter * cfg.disc_size_scale);
+			s_sun_size.push(buf);
+			if (cfg.shadow_softness_deg > 0.0f)
+			{
+				snprintf(buf, sizeof(buf), "%.2f", cfg.shadow_softness_deg);
+				s_sun_soft.push(buf);
+			}
+			else if (s_sun_soft.last[0])
+			{
+				s_sun_soft.push("0.00");
+				s_sun_soft.forget();
+			}
+		}
+
 		static void update_sun(bool enabled)
 		{
+			update_sun_disc(enabled);
 			if (!enabled)
 			{
 				// sunElevation/sunRotation are NoSave, so they cold-reset every run;
@@ -116,8 +150,8 @@ namespace comp
 
 			if ((s_log_counter % 300) == 0)
 				shared::common::log("SunCycle",
-					std::format("hour={:.2f} elev={:.2f} rot={:.2f} {}",
-						hour, elevation, rotation, night ? "night" : "day"),
+					std::format("hour={:.2f} elev={:.2f} rot={:.2f} {} disc={}",
+						hour, elevation, rotation, night ? "night" : "day", s_sun_size.last[0] ? s_sun_size.last : "-"),
 					shared::common::LOG_TYPE::LOG_TYPE_STATUS, false);
 		}
 

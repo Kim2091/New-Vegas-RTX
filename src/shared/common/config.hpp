@@ -465,6 +465,10 @@ namespace shared::common
 		struct sun_cycle_settings
 		{
 			bool enabled = true;
+			// rtx.atmosphere.sunSize = the game's disc size x this; 0 leaves sunSize to Remix.
+			float disc_size_scale = 1.0f;
+			// rtx.atmosphere.sunShadowSoftnessDeg while the disc follows the game; 0 leaves it to Remix.
+			float shadow_softness_deg = 0.27f;
 		} sun_cycle;
 
 		struct moon_cycle_settings

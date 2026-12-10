@@ -215,6 +215,8 @@ namespace shared::common
 
 		// [SunCycle] / [MoonCycle]: engine sky state driven into the Remix atmosphere.
 		sun_cycle.enabled = get_bool("SunCycle", "Enabled", true);
+		sun_cycle.disc_size_scale = std::clamp(get_float("SunCycle", "DiscSizeScale", 1.0f), 0.0f, 10.0f);
+		sun_cycle.shadow_softness_deg = std::clamp(get_float("SunCycle", "ShadowSoftnessDeg", 0.27f), 0.0f, 10.0f);
 		moon_cycle.enabled = get_bool("MoonCycle", "Enabled", true);
 
 		// [MenuBackground]
@@ -358,8 +360,9 @@ namespace shared::common
 			session_report.reporter ? 1 : 0, session_report.archive_keep,
 			session_report.scrub_user_name ? 1 : 0, session_report.snapshots ? 1 : 0, session_report.hang_seconds,
 			session_report.mark_key, session_report.crash_log_folder, session_report.crash_log ? 1 : 0));
-		log("Config", std::format("SunCycle={} MoonCycle={}",
-			sun_cycle.enabled ? 1 : 0, moon_cycle.enabled ? 1 : 0));
+		log("Config", std::format("SunCycle={} DiscSizeScale={:.2f} ShadowSoftnessDeg={:.2f} MoonCycle={}",
+			sun_cycle.enabled ? 1 : 0, sun_cycle.disc_size_scale, sun_cycle.shadow_softness_deg,
+			moon_cycle.enabled ? 1 : 0));
 		{
 			std::string map;
 			for (int i = 0; i < WEATHER_CLASS_COUNT; i++)

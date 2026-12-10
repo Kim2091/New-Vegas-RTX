@@ -294,6 +294,57 @@ namespace comp::game
 		return true;
 	}
 
+	// ---- The sun's disc size (FalloutNV.exe 1.4.0.525) ----
+	//
+	// Sun's setup @0x640820 builds the disc as a square billboard of half-width
+	// fSunBaseSize (fnv_exe sun_base_size; 250 in the executable, 750 in
+	// Fallout_default.ini and so in every Fallout.ini), corners (+-S, +-S, 0).
+	// Sun::Update puts it 284..400 sky units from the sky's centre (the arc
+	// above), so the game's quad spans tens of degrees. Sky\Sun.dds is mostly a
+	// soft glow: its opaque disc is 15 of 512 texels across, so the disc's
+	// radius is SUN_DISC_RADIUS_PER_BASE_SIZE x fSunBaseSize, about 6 deg
+	// across at noon and 9 deg when the sun is lower (it is nearer the centre
+	// then). The Honest Hearts / Old World Blues / Lonesome Road sun
+	// (nvdlc02sun.dds) has a disc of 22 texels.
+	inline constexpr float     SUN_DISC_RADIUS_PER_BASE_SIZE = 15.0f / 512.0f;
+	inline constexpr uint32_t  NIAV_KWORLD_SCALE_OFF = 0x98;  // m_kWorld.m_fScale
+
+	// The angular diameter, in degrees, of the game's sun disc as it is drawn
+	// now. False when the chain does not read back (no sky, no sun, the main
+	// menu) or the executable is unknown.
+	inline bool get_sun_disc_diameter(float& diameter_deg_out)
+	{
+		const auto& addr = fnv_exe::addr();
+		if (!addr.sun_base_size) return false;
+		const float base_size = *reinterpret_cast<const float*>(addr.sun_base_size);
+		if (!(base_size > 0.0f && base_size < 1.0e5f)) return false;
+
+		auto* mgr = world_manager();
+		if (!is_valid_ptr(mgr)) return false;
+		auto* sky = *reinterpret_cast<void**>(reinterpret_cast<uintptr_t>(mgr) + WM_SKY_OFF);
+		if (!is_valid_ptr(sky)) return false;
+		auto* sun = *reinterpret_cast<void**>(reinterpret_cast<uintptr_t>(sky) + SKY_SUN_OFF);
+		if (!is_valid_ptr(sun)) return false;
+		auto* root = *reinterpret_cast<void**>(reinterpret_cast<uintptr_t>(sun) + SUN_ROOT_OFF);
+		if (!is_live_object(root)) return false;
+		auto* parent = *reinterpret_cast<void**>(reinterpret_cast<uintptr_t>(root) + NIAV_PARENT_OFF);
+		if (!is_live_object(parent)) return false;
+
+		// World space, so any scale on the sky's nodes cancels: the disc's size
+		// scales with the root's world scale, its distance with the arm from
+		// the sky's centre.
+		const auto* root_T = reinterpret_cast<const float*>(reinterpret_cast<uintptr_t>(root) + NIAV_KWORLD_T_OFF);
+		const auto* par_T = reinterpret_cast<const float*>(reinterpret_cast<uintptr_t>(parent) + NIAV_KWORLD_T_OFF);
+		const float scale = *reinterpret_cast<const float*>(reinterpret_cast<uintptr_t>(root) + NIAV_KWORLD_SCALE_OFF);
+		const float dx = root_T[0] - par_T[0], dy = root_T[1] - par_T[1], dz = root_T[2] - par_T[2];
+		const float distance = sqrtf(dx * dx + dy * dy + dz * dz);
+		if (!(distance >= 1.0f) || !(scale > 0.0f && scale < 1.0e3f)) return false;
+
+		const float radius = SUN_DISC_RADIUS_PER_BASE_SIZE * base_size * scale;
+		diameter_deg_out = 2.0f * atanf(radius / distance) * 57.2957795f;
+		return diameter_deg_out > 0.0f && diameter_deg_out < 90.0f;
+	}
+
 	// ---- Weather (FalloutNV.exe 1.4.0.525) ----
 	//
 	// Sky::UpdateWeather @0x63D1D0 picks the weather and runs the transition:

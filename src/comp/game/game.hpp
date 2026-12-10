@@ -221,6 +221,8 @@ namespace comp::game
 	// becomes "no reading this frame" instead of a crash.
 	bool try_get_sun_orientation(float& elev_deg, float& rot_deg, float* hour, bool* night);
 	bool try_get_masser_orientation(float& elev_deg, float& rot_deg);
+	// get_sun_disc_diameter, guarded the same way.
+	bool try_get_sun_disc_diameter(float& diameter_deg);
 
 	// The live Sky object, or null when there is none (menus, interiors, mid-
 	// rebuild). Its address identifies one Sky lifetime across frames.
