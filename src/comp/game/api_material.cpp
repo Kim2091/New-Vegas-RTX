@@ -1,5 +1,6 @@
 #include "std_include.hpp"
 #include "api_material.hpp"
+#include "alpha_flags.hpp"
 #include "api_mesh.hpp"
 #include "api_identity.hpp"
 #include "api_rtxconf.hpp"
@@ -601,6 +602,23 @@ namespace comp::game::api::material
 		for (char* p = name; *p; p++)
 			if (*p >= 'A' && *p <= 'Z') *p = static_cast<char>(*p + ('a' - 'A'));
 		return std::strstr(name, "decal") != nullptr;
+	}
+
+	bool own_blend(uintptr_t geo, DWORD src, DWORD dst)
+	{
+		namespace fnv = scene_graph::fnv;
+		namespace af = alpha_flags;
+		static_assert(af::kCount == 11 && af::kD3dBlend[0] == D3DBLEND_ONE && af::kD3dBlend[1] == D3DBLEND_ZERO &&
+			af::kD3dBlend[2] == D3DBLEND_SRCCOLOR && af::kD3dBlend[3] == D3DBLEND_INVSRCCOLOR &&
+			af::kD3dBlend[4] == D3DBLEND_DESTCOLOR && af::kD3dBlend[5] == D3DBLEND_INVDESTCOLOR &&
+			af::kD3dBlend[6] == D3DBLEND_SRCALPHA && af::kD3dBlend[7] == D3DBLEND_INVSRCALPHA &&
+			af::kD3dBlend[8] == D3DBLEND_DESTALPHA && af::kD3dBlend[9] == D3DBLEND_INVDESTALPHA &&
+			af::kD3dBlend[10] == D3DBLEND_SRCALPHASAT, "alpha_flags::kD3dBlend must follow d3d9.h");
+		scene_graph::GeoRead gr;
+		uint16_t flags = 0;
+		return geo && scene_graph::read_geo(geo, gr) && gr.props[fnv::kPropAlpha] &&
+			scene_graph::read_u16(gr.props[fnv::kPropAlpha] + fnv::ALPHA_flags, flags) &&
+			af::blend_is(flags, src, dst);
 	}
 
 	bool shader_alpha(const Decal& d, remixapi_InstanceInfoBlendEXT& ext)

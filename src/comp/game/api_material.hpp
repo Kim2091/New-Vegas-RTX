@@ -290,6 +290,14 @@ namespace comp::game::api::material
 	// same model. Its transparency comes from the texture.
 	bool named_decal_layer(uintptr_t geo);
 
+	// The draw blends with the geometry's own NiAlphaProperty: its blend bit
+	// is on and its source / destination factors are the draw's `src` /
+	// `dst` (D3DBLEND). Such a pass is the surface itself, not a raster
+	// lighting pass the engine adds with factors of its own: multiply glass
+	// (Zero / SrcColor: Rex's brain dome) or an additive glass tube
+	// (SrcAlpha / One: the Q-35 matter modulator's coils) has no other pass.
+	bool own_blend(uintptr_t geo, DWORD src, DWORD dst);
+
 	// ---- Hair ----
 	// The hair PS (SM3002...: a HairTint constant) colours its texture by
 	// 1 + g (2 HairTint - 1), g = the vertex colour's green. The factor varies

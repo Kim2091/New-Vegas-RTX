@@ -151,6 +151,7 @@ namespace shared::common
 			r.statics_ps_allow = get_hash_list("RemixApi", "StaticsPsAllow");
 			r.statics_ps_deny = get_hash_list("RemixApi", "StaticsPsDeny");
 			r.statics_debug_plain_material = get_bool("RemixApi", "StaticsDebugPlainMaterial", false);
+			r.capture_own_blend = get_bool("RemixApi", "CaptureOwnBlend", true);
 			r.scene_walk_budget_us = std::clamp(get_int("RemixApi", "SceneWalkBudgetUs", 400), 50, 100000);
 			r.scene_graph_statics = get_bool("RemixApi", "SceneGraphStatics", true);
 			r.scene_base_types = get_hash_list("RemixApi", "SceneBaseTypes");
@@ -320,9 +321,9 @@ namespace shared::common
 			remix_api.retained_keep_culled ? 1 : 0, remix_api.retained_keep_culled_frames,
 			remix_api.retained_keep_culled_cap, remix_api.retained_lod_rule == 1 ? "engine" : "view",
 			remix_api.retained_lod_stale_frames));
-		log("Config", std::format("RemixApi: statics PsAllow={} PsDeny={} StaticsDebugPlainMaterial={}",
+		log("Config", std::format("RemixApi: statics PsAllow={} PsDeny={} StaticsDebugPlainMaterial={} CaptureOwnBlend={}",
 			remix_api.statics_ps_allow.size(), remix_api.statics_ps_deny.size(),
-			remix_api.statics_debug_plain_material ? 1 : 0));
+			remix_api.statics_debug_plain_material ? 1 : 0, remix_api.capture_own_blend ? 1 : 0));
 		if (!skinning.enabled)
 			log("Config", "[Skinning] Enabled=0: no bone capture -- skinned actors (NPCs, creatures, the first-person "
 				"arms) are NOT drawn (every traced draw goes through the Remix API, which needs the bones)",

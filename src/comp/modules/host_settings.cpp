@@ -608,6 +608,10 @@ namespace comp::host_settings
 				&r.statics_debug_plain_material, false,
 				"New static meshes (scene graph and draw capture) get an albedo-only material (no terrain-layer "
 				"normal, height, glow, cutout or vertex colour). Tells a material problem from a placement one.");
+			add_bool(St, "RemixApi", "CaptureOwnBlend", "Additive / multiply glass", L, &r.capture_own_blend, true,
+				"Draw capture: a lit draw that blends additively or as a multiply with its geometry's own alpha "
+				"property (glass such as Rex's brain dome or the Q-35's coils) is drawn with that blend. Off: every "
+				"such pass is dropped as a raster light pass, and that glass is not drawn.");
 
 			// ---- [RemixApi] unlit FX, particles, first person, glow tint ----
 			const char* Fx = "RemixApi: FX & first person";

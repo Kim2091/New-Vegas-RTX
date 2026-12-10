@@ -46,7 +46,11 @@
  *              them into the first draw's instance on the D3D9 route.
  *   * lighting a lit shader (Toggles) blending additively (dst ONE) or as a
  *              multiply is a raster lighting pass: dropped, and the object
- *              stays unclaimed for its base pass.
+ *              stays unclaimed for its base pass. Not when the blend is the
+ *              geometry's own NiAlphaProperty ([RemixApi] CaptureOwnBlend,
+ *              material::own_blend): multiply or additive glass has no
+ *              other pass, and the draw goes out with its own blend
+ *              (material::draw_state_blend).
  *   * depth    colour writes off: a depth / stencil pass, dropped.
  *   * mesh     built once from the draw's vertex window (bridge CPU shadow,
  *              READONLY locks), keyed by geo_key (buffers, window, layout,
@@ -134,6 +138,9 @@ namespace comp::game::api_submit
 		{
 			uint64_t sent = 0, viewmodel = 0, camera = 0, blended = 0, draw_state = 0;
 			uint64_t extra = 0, lighting = 0, depth_only = 0;
+			// Lit additive / multiply passes kept: the geometry's own blend
+			// (material::own_blend), not raster lighting.
+			uint64_t own_blend = 0;
 			uint64_t decals = 0;    // world draws tagged DECAL_* by material::decal_of
 			uint64_t meshes_built = 0, materials_built = 0, replaced = 0, computed_normals = 0;
 			uint64_t refused[static_cast<size_t>(Reason::Count)] = {};
@@ -159,6 +166,7 @@ namespace comp::game::api_submit
 		UINT g_window_start = 0;
 		bool g_logged_first = false;
 		std::unordered_set<uint64_t> g_logged_refusals;   // (reason, PS) logged once
+		std::unordered_set<uintptr_t> g_logged_own_blend;   // geometries logged once (at most kMaxRefusalLogs)
 
 		struct Mat
 		{
@@ -648,14 +656,27 @@ namespace comp::game::api_submit
 		const DWORD dst = rs(dev, D3DRS_DESTBLEND, D3DBLEND_ZERO);
 		const bool multiply = (src == D3DBLEND_DESTCOLOR && dst == D3DBLEND_ZERO) ||
 			(src == D3DBLEND_ZERO && dst == D3DBLEND_SRCCOLOR);
-		if (blended && lit && (dst == D3DBLEND_ONE || multiply)) return dropped(g_c.lighting);
+		const uintptr_t engine_geo = scene_graph::current_geometry();
+		if (blended && lit && (dst == D3DBLEND_ONE || multiply))
+		{
+			// Unless the blend is the geometry's own: multiply / additive
+			// glass (Rex's brain dome, the Q-35's coils) is the surface.
+			if (!shared::common::config::get().remix_api.capture_own_blend ||
+				!material::own_blend(engine_geo, src, dst))
+				return dropped(g_c.lighting);
+			g_c.own_blend++;
+			if (g_logged_own_blend.size() < kMaxRefusalLogs && g_logged_own_blend.insert(engine_geo).second)
+				shared::common::log("RemixApi", std::format("capture: geometry 0x{:X} PS 0x{:08X} blends {} / {} with its "
+					"own NiAlphaProperty: drawn as the surface with that blend, not dropped as raster lighting{}",
+					engine_geo, psmap->ps_hash, src, dst, vm ? " (first-person)" : ""),
+					shared::common::LOG_TYPE::LOG_TYPE_DEFAULT, false);
+		}
 
 		// The object: a later pass of one drawn this frame is dropped. A
 		// NiGeometry drawn in several index ranges in one pass (a segmented
 		// LOD block, whose triangles the engine draws as runs of the cells it
 		// shows) is one object per range.
 		if (g_objects_frame != now) { g_objects.clear(); g_object_geos.clear(); g_objects_frame = now; }
-		const uintptr_t engine_geo = scene_graph::current_geometry();
 		uint64_t object = 0;
 		if (engine_geo)
 		{
@@ -1112,7 +1133,7 @@ namespace comp::game::api_submit
 			"promoted +{}, demoted moved +{} mesh +{}, toScene +{}, dead +{}, appCulled +{}, evicted +{}) "
 			"| DrawInstance per frame={:.1f} (first-person {:.1f}, VIEW_MODEL camera {:.1f}, alpha-blended {:.1f}, draw state {:.1f}) "
 			"| decal-tagged={:.1f} "
-			"| passes dropped: extra={:.1f} lighting={:.1f} depthOnly={:.1f} | refused={:.1f} [{}] | meshes={} "
+			"| passes dropped: extra={:.1f} lighting={:.1f} (own blend kept {:.1f}) depthOnly={:.1f} | refused={:.1f} [{}] | meshes={} "
 			"(+{}, replaced {}, bytes hashed {} same {}, normals computed {}) materials={} (+{})",
 			g_c.retained / frames, per_frame / frames, g_c.pf_warming / frames, g_c.pf_changing / frames,
 			g_c.pf_no_geo / frames, g_c.pf_draw_state / frames, g_c.pf_not_placed / frames, g_c.pf_camera / frames,
@@ -1120,7 +1141,7 @@ namespace comp::game::api_submit
 			g_c.dead, g_c.app_culled, g_c.evicted,
 			g_c.sent / frames, g_c.viewmodel / frames, g_c.camera / frames, g_c.blended / frames, g_c.draw_state / frames,
 			g_c.decals / frames,
-			g_c.extra / frames, g_c.lighting / frames, g_c.depth_only / frames, refused / frames,
+			g_c.extra / frames, g_c.lighting / frames, g_c.own_blend / frames, g_c.depth_only / frames, refused / frames,
 			reasons.empty() ? std::string("-") : reasons, g_meshes.size(), g_c.meshes_built, g_c.replaced,
 			g_c.content_checks, g_c.content_same, g_c.computed_normals, g_mats.size(), g_c.materials_built);
 		g_c = {};

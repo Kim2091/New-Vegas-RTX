@@ -324,10 +324,15 @@ view (route `SKIP_PIPBOY_GLOW`). The Pip-Boy light itself is still sent.
   tick: same bytes keep the claim (`claimed windows written: same bytes +N` on
   the `scene refused` line), different bytes unclaim it, and different bytes
   twice in 300 frames refuse it as `streamed.rewritten` (retried after 600).
-- A lit shader's additive / multiply pass is dropped as raster lighting. An
-  effect mesh that uses a lit shader with an additive blend as its only pass
-  would disappear (non-lit additive effects are drawn with their own blend
-  state).
+- A lit shader's additive / multiply pass is dropped as raster lighting,
+  unless the blend is the geometry's own NiAlphaProperty (same blend bit and
+  factors; `[RemixApi] CaptureOwnBlend=1`, the default). Such a pass is the
+  surface: multiply glass (Rex's brain dome, Zero / SrcColor) or an additive
+  glass tube (the Q-35 matter modulator's coils, SrcAlpha / One) has no other
+  pass, and goes out with its own blend (`own blend kept` on the `capture:`
+  line, one `capture: geometry ... own NiAlphaProperty` log line per
+  geometry). A lit mesh whose own blend matches the engine's light-pass
+  factors keeps its first pass and drops the rest, like any other object.
 - Draw capture's "first pass of an object per frame" rule keys objects by the
   dispatcher's NiGeometry and the draw's index range, so each run of a
   segmented object-LOD block (one draw per run of the cells it shows) is its
