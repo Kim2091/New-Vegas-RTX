@@ -600,6 +600,27 @@ namespace comp::game
 		if (SUCCEEDED(g_raster_query->Issue(D3DISSUE_BEGIN))) g_raster_active = true;
 	}
 
+	bool raster_only_active()
+	{
+		return g_raster_active;
+	}
+
+	bool force_raster_only(IDirect3DDevice9* dev)
+	{
+		if (!dev || g_raster_active || g_raster_failed) return false;
+		if (!g_raster_query && (FAILED(dev->CreateQuery(D3DQUERYTYPE_OCCLUSION, &g_raster_query)) || !g_raster_query))
+		{
+			g_raster_query = nullptr;
+			g_raster_failed = true;
+			shared::common::log("Game", "no occlusion query: the VATS target mask and overlay are not drawn",
+				shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
+			return false;
+		}
+		if (FAILED(g_raster_query->Issue(D3DISSUE_BEGIN))) return false;
+		g_raster_active = true;
+		return true;
+	}
+
 
 	// ================================================================
 	// Point lights

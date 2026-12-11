@@ -7,7 +7,9 @@
 // (1.0). The visibility is partial / entire pixels of two occlusion queries
 // over the engine's own draw of the target (VATSEffect, fnv_exe
 // vats_limb_visibility). Under Remix the target goes out through the Remix
-// API and is never rasterised, so both counts are 0 and every limb reads 0%.
+// API and is never rasterised in the scene, so the visible count is 0 and
+// every limb reads 0%. (Its draws into the highlight mask are rasterised,
+// vats_highlight.hpp, but nothing occludes the target there.)
 //
 // The hook answers that function with a line-of-sight estimate: rays from
 // the player (the engine's Actor line of sight to a point, fnv_exe

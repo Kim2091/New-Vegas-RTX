@@ -295,6 +295,35 @@ The Pip-Boy model fakes its light with an additive shell around the screen,
 emitter that covers the screen, so the wrapper does not draw it in either
 view (route `SKIP_PIPBOY_GLOW`). The Pip-Boy light itself is still sent.
 
+## VATS target highlight
+
+In VATS the game tints and outlines the target in the HUD colour, with the
+selected limb brighter. It draws the target into a mask (a screen-sized
+render target, `fnv_exe` `vats_mask_rt`; red = target, green = selected
+limb) and an image-space pass (`ISIFVATSSCANBLEND`, the scan:
+`ISIFVATSSCAN`) writes `lerp(scene, (scene + tint) x scanlines + edge glow,
+mask)`. Up to 1.3.0 the mask stayed empty (its draws took the world routes
+and were refused) and the pass ran on an image the RTX injection replaced, so
+no highlight showed. `game/vats_highlight.hpp`:
+
+- A draw while the mask is bound goes to the device with the game's shaders,
+  inside the raster-only occlusion query (routes `PASS_VATS_MASK` /
+  `DP_PASS_VATS_MASK`). The mask is found through the engine's own pointer.
+- The overlay pass is found by what its pixel shader declares (`MaskColors`
+  + `Colors` + `Pulse`, or `Colors` + `Scanmask`). It is drawn into a target
+  of the wrapper's own with a black texture as its scene (`PASS_VATS_OVERLAY`),
+  which leaves the overlay alone: `mask x (tint x scanlines + edge glow)`.
+- Right after the frame's RTX injection at the UI boundary that target is
+  added over the path-traced image, under the HUD.
+
+`[VatsHighlight]` lines in `remix-comp.log` name the mask, the first overlay
+pass and the first frame it was added, then counts every 600 frames. A
+replaced shader package keeps working while the pass still declares those
+names. Differences from the game's own picture: the scanlines only modulate
+the tint (they no longer darken the scene under the target), and the tint is
+added to the path-traced image after its tone mapping. Without the UI
+boundary (another mod took its call sites) the overlay is not added.
+
 ## Known gaps
 
 - A traced draw that its path declines is absent for that frame: land quads
