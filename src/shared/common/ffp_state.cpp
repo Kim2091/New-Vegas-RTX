@@ -380,11 +380,8 @@ namespace shared::common
 		setup_albedo_texture(dev, nullptr);
 	}
 
-	void ffp_state::setup_albedo_texture(IDirect3DDevice9* dev, const PsSlotMap* psmap)
+	UINT ffp_state::albedo_stage() const
 	{
-		PROFILE_ZONE_N("ffp::setup_albedo_texture");
-		if (!dev) return;
-
 		int as = cfg_->albedo_stage;
 
 		// Per-declaration-shape AlbedoStage override ([FFP] TerrainAlbedoStage,
@@ -395,14 +392,23 @@ namespace shared::common
 		else if (cur_decl_has_blendindices_ && !cur_decl_is_skinned_)
 			as = cfg_->bi_albedo_stage;
 
-		auto* albedo = (as >= 0 && as < 8) ? cur_texture_[as] : cur_texture_[0];
+		return (as >= 0 && as < 8) ? static_cast<UINT>(as) : 0u;
+	}
+
+	void ffp_state::setup_albedo_texture(IDirect3DDevice9* dev, const PsSlotMap* psmap)
+	{
+		PROFILE_ZONE_N("ffp::setup_albedo_texture");
+		if (!dev) return;
+
+		const UINT as = albedo_stage();
+		auto* albedo = cur_texture_[as];
 
 		// Whether stage 0 changed, so restore_textures can skip the write when
 		// the pick is the game's own stage-0 texture.
 		stage0_changed_ = (albedo != cur_texture_[0]);
 		last_albedo_stage0_ = albedo;
 		dev->SetTexture(0, albedo);
-		move_albedo_sampler(dev, (as >= 0 && as < 8) ? static_cast<UINT>(as) : 0u);
+		move_albedo_sampler(dev, as);
 
 		// Build the keep-bound mask from the PS slot map. Stages mentioned in
 		// the classifier (normal/glow/height; diffuse if non-zero) will be

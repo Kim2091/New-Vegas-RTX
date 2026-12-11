@@ -19,7 +19,10 @@ the status line:
   world projection and keeps its API routes, so opening or closing the
   Pip-Boy never swaps a world object between an API instance and a D3D9 one.
 - Draws whose albedo is in a runtime list that the runtime reads only on D3D9
-  draws (`api_rtxconf.hpp` `d3d9_only()`, reason = the list). These are light
+  draws (`api_rtxconf.hpp` `d3d9_only()`, reason = the list). The albedo
+  tested is the draw's own: the texture its PS names as diffuse, else the
+  texture on the `[FFP] AlbedoStage` stage for its declaration, never a
+  texture left from an earlier draw. These are light
   sources or screen elements, not geometry the API could carry:
   - `rtx.lightConverter`: the runtime spawns an effect light at the draw's
     geometry centroid, keyed by the D3D9 draw's material hash. An API material

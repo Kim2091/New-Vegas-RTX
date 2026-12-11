@@ -385,8 +385,15 @@ namespace comp
 			(d.Usage & D3DUSAGE_RENDERTARGET) != 0;
 	}
 
-	// The stage-0 texture apply_ps_protocol leaves bound: the PS's diffuse
-	// texture when it names one and the game bound it, else the AlbedoStage pick.
+	// The stage-0 texture the draw in progress carries on a D3D9 route, once
+	// setup_albedo_texture and apply_ps_protocol have run: the PS's diffuse
+	// texture when it names one and the game bound it, else the AlbedoStage
+	// pick. The routing tests ask before either has run, so it is worked out
+	// from the game's own bindings (albedo_stage_pick), never read back from
+	// the last draw that was set up: a draw whose PS names no diffuse (a
+	// shader without a constant table under a pass with no vanilla layout, a
+	// lighting-only pass) would otherwise be judged by another draw's texture,
+	// and take the D3D9 route whenever that one was a bulb's or a flame's.
 	static IDirect3DBaseTexture9* protocol_albedo(const shared::common::ffp_state& ffp,
 		const shared::common::PsSlotMap* psmap)
 	{
@@ -394,7 +401,7 @@ namespace comp
 		const uint8_t slot = psmap && psmap->any_classified
 			? psmap->slot(shared::common::PsSlotRole::Diffuse) : PsSlotMap::kNoSlot;
 		IDirect3DBaseTexture9* tex = slot != PsSlotMap::kNoSlot ? ffp.cur_texture(slot) : nullptr;
-		return tex ? tex : ffp.last_albedo_stage0();
+		return tex ? tex : ffp.albedo_stage_pick();
 	}
 
 	// A Pip-Boy NOLIGHT draw that blends a render-target texture over the mesh.

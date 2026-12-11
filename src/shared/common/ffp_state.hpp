@@ -270,6 +270,15 @@ namespace shared::common
 
 	public:
 		IDirect3DBaseTexture9* last_albedo_stage0() const { return last_albedo_stage0_; }
+
+		// The stage setup_albedo_texture takes the albedo from for the current
+		// declaration ([FFP] AlbedoStage, TerrainAlbedoStage / BIAlbedoStage by
+		// shape), and the texture the game has bound there: what
+		// setup_albedo_texture puts on stage 0. Reads the game's bindings
+		// only, so it answers for the draw in progress before that draw is set
+		// up; last_albedo_stage0() is the previous set-up draw's until then.
+		UINT albedo_stage() const;
+		IDirect3DBaseTexture9* albedo_stage_pick() const { return cur_texture_[albedo_stage()]; }
 	private:
 
 		IDirect3DVertexBuffer9* stream_vb_[4] = {};
