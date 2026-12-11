@@ -553,12 +553,16 @@ namespace comp::game
 		bool g_raster_logged = false;
 	}
 
+	bool raster_only_draw()
+	{
+		return offscreen_screen_sized && !g_raster_failed && is_2d();
+	}
+
 	bool begin_raster_only(IDirect3DDevice9* dev)
 	{
-		if (!dev || g_raster_active || !offscreen_screen_sized || !is_2d()) return false;
+		if (!dev || g_raster_active || !raster_only_draw()) return false;
 		if (!g_raster_query)
 		{
-			if (g_raster_failed) return false;
 			if (FAILED(dev->CreateQuery(D3DQUERYTYPE_OCCLUSION, &g_raster_query)) || !g_raster_query)
 			{
 				g_raster_query = nullptr;

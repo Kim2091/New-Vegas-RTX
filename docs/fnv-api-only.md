@@ -288,6 +288,24 @@ crease so a bezel or side wall stays separate). It is built once per mesh and
 logged once as `[PipBoy] screen: smooth normals for N verts (M faces)`
 with the largest normal-to-face bend.
 
+## Interface texture at the screen's size
+
+Terminals and the Pip-Boy draw their tiles into the interface's own texture
+(`FORenderedMenu`, 1280 wide) before that texture goes to the screen. It has
+the screen's size when the game runs 1280 wide (1280x800 on a Steam Deck) or
+a high-resolution screen mod enlarges it to the screen, and the runtime
+takes any target of that size for the screen.
+
+Orthographic draws into such a target are made inside an occlusion query
+(`game::begin_raster_only`), which the runtime rasterises without its UI
+test. In a frame without the world (a terminal over the frozen background)
+the wrapper also triggers the runtime's injection itself, at the frame's
+first draw to a screen-sized target (`menu_scene::before_draw`). That draw
+is never one of the query's draws (`game::raster_only_draw`): triggered at a
+tile draw into the interface texture, the injection left terminals blank at
+those resolutions (1.3.0). The log's `first orthographic draw into a
+screen-sized off-screen target` line says the query is in use.
+
 ## Pip-Boy light glow
 
 The Pip-Boy model fakes its light with an additive shell around the screen,
