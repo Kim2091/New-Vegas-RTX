@@ -195,7 +195,7 @@ namespace comp::game::vats_highlight
 		// A second pass of the frame (highlight and scan) adds to the first.
 		const bool first = g_overlay_frame != now;
 		const DWORD values[std::size(kOverlayStates)] = {
-			first ? FALSE : TRUE, D3DBLEND_ONE, D3DBLEND_ONE, D3DBLENDOP_ADD, FALSE,
+			first ? DWORD{ FALSE } : DWORD{ TRUE }, D3DBLEND_ONE, D3DBLEND_ONE, D3DBLENDOP_ADD, FALSE,
 			0xFu, FALSE, FALSE, FALSE, FALSE,
 			FALSE, FALSE };
 
