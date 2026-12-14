@@ -9,6 +9,7 @@
 #include "comp/game/api_submit.hpp"
 #include "comp/game/stable_origin.hpp"
 #include "comp/game/tex_pack.hpp"
+#include "comp/game/light_tuning.hpp"
 #include "comp/game/vats.hpp"
 #include "comp/game/scopes.hpp"
 #include "comp/game/game_ini.hpp"
@@ -476,6 +477,13 @@ namespace comp::host_settings
 			game::pipboy_light_intensity = static_cast<float>(l.follower_intensity_percent) / 100.0f;
 		}
 
+		// Tuning switched: the rule files are read again (a file edited in the meantime is taken).
+		void hook_tuning(IDirect3DDevice9*, Setting& s, double v)
+		{
+			write_field(s, v);
+			game::light_tuning::reload();
+		}
+
 		// ---- The table ---------------------------------------------------------------
 
 		void build_table()
@@ -640,6 +648,10 @@ namespace comp::host_settings
 				"The unlit material's texture is also its glow at this intensity, tinted by MaterialColor (a tinted one "
 				"needs ApiGlowTint, else no glow). 0 = lit, no glow. Additive draws get none: the runtime "
 				"already makes them emissive. New materials are built as the FX draw.");
+			add_bool(Fx, "RemixApi", "EmissiveTuning", "Emissive tuning (interiors)", L, &c.remix_api.emissive_tuning, false,
+				"Glow maps and unlit FX in interior cells get the [Route] constants and texture gains of "
+				"Data\\Config\\NewVegasRTX\\Emissive\\<plugin>.ini, tied to the light tuning's scale "
+				"(docs/light-tuning.md). New materials are built as surfaces draw.", hook_tuning);
 			add_bool(Fx, "RemixApi", "UnlitDebugLog", "Unlit FX: log each distinct draw", L, &r.unlit_debug_log, false,
 				"One [RemixApi] 'unlit draw' line per distinct draw: shaders, texture (D3D9 hash, rtx.conf list), UV "
 				"transform, vertex colour, MaterialColor, blend / test / cull state and where it went (API, or not drawn "
@@ -1119,6 +1131,13 @@ namespace comp::host_settings
 				"Third person: units ahead of the engine's light position (on the player's body) along the view.", hook_lights);
 			add_int(Li, "Lights", "FollowerIntensityPercent", "Pip-Boy light intensity %", L, &c.lights.follower_intensity_percent,
 				100, 0, 100000, 10, "Extra multiplier on the Pip-Boy light.", hook_lights);
+			add_bool(Li, "Lights", "Tuning", "Light tuning (interiors)", L, &c.lights.tuning, false,
+				"Placed lights in interior cells get the gains and moved positions of Data\\Config\\NewVegasRTX\\Lights\\"
+				"<plugin>.ini, which bring them to vanilla's brightness on the path tracer (docs/light-tuning.md). "
+				"Switching it reads the files again.", hook_tuning);
+			add_bool(Li, "Lights", "TuningCellRules", "Light tuning: cell gains", L, &c.lights.tuning_cell_rules, false,
+				"With Light tuning: also the files' [Cell] gains (per-cell brightness, a prediction until checked in "
+				"game), which scale that cell's emissive surfaces too.", hook_tuning);
 
 			// ---- [SunCycle] / [MoonCycle] ----
 			add_bool("SunCycle", "SunCycle", "Enabled", "Drive the sun from the game", L, &c.sun_cycle.enabled, true,
@@ -1175,6 +1194,9 @@ namespace comp::host_settings
 				100000000, 1000, "Time before the diagnostic frames are logged.");
 			add_int("Diagnostics", "Diagnostics", "LogFrames", "Frames logged", S, &c.diagnostics.log_frames, 3, 0,
 				1000, 1, "Frames the diagnostics module logs.");
+			add_bool("Diagnostics", "Diagnostics", "LightDump", "Light dump per interior cell", L, &c.diagnostics.light_dump,
+				false, "Once each interior cell has settled, every registry light (form IDs, plugin, cell, values, the tuning "
+				"rule applied) is written to rtx-remix\\logs\\lightdumps\\cell-<id>-cut<n>.json.");
 			add_int("Tracer", "Tracer", "BacktraceDepth", "Backtrace depth", S, &c.tracer.backtrace_depth, 8, 0, 62, 1,
 				"Call-stack frames recorded per traced call. 0 = none.");
 

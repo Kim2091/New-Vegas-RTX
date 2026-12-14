@@ -41,6 +41,10 @@ namespace comp::game::tex_pack
 	// off (HeightMaps=0). Render thread.
 	bool path_under(IDirect3DBaseTexture9* tex, const char* folder);
 
+	// The texture's recorded file path (as path_under reads it), or empty.
+	// Render thread.
+	std::string path_of(IDirect3DBaseTexture9* tex);
+
 	// A draw actually carried a pack height map (stats / one-shot log).
 	void note_bound(IDirect3DBaseTexture9* diffuse, UINT stage);
 

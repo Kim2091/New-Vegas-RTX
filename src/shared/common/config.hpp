@@ -325,6 +325,10 @@ namespace shared::common
 			// the glow, tinted by MaterialColor). 0 = lit, no glow.
 			// Additive draws get none (the runtime already makes them emissive).
 			float unlit_emissive_intensity = 1.0f;
+			// Emissive tuning (docs/light-tuning.md): the [Route] constants and
+			// texture gains of Data\Config\NewVegasRTX\Emissive\ on the glow and
+			// unlit materials in interior cells.
+			bool emissive_tuning = false;
 			// One [RemixApi] "unlit draw" line per distinct draw (texture, UV
 			// transform, vertex colour, MaterialColor, blend, decision), at most
 			// 256 a session.
@@ -405,6 +409,11 @@ namespace shared::common
 			int effect_forward = 1;           // the Pip-Boy light: units ahead of the eye
 			int effect_third_person_forward = 20;   // the Pip-Boy light in third person: units ahead of the engine's position
 			int follower_intensity_percent = 100;  // the Pip-Boy light: extra multiplier
+			// Light tuning (docs/light-tuning.md): the rule files in
+			// Data\Config\NewVegasRTX\Lights\ for placed interior lights.
+			bool tuning = false;
+			bool tuning_cell_rules = false;        // also the files' [Cell] gains (a prediction until checked in game)
+			std::string solo;                      // debug: the solo filter at startup ("" = off; see light_tuning.hpp)
 		} lights;
 
 		struct diagnostics_settings
@@ -412,6 +421,9 @@ namespace shared::common
 			bool enabled = false;
 			int delay_ms = 300000;
 			int log_frames = 3;
+			// The light dump (light_tuning.hpp) once each interior cell has
+			// settled: rtx-remix\logs\lightdumps\<cell>.json.
+			bool light_dump = false;
 			// Logs every pixel shader's hash and draw-shape fingerprint on first
 			// sight to ps_harvest.log, to identify UI and keep-diffuse shaders.
 			bool harvest_ps = false;

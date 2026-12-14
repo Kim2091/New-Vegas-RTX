@@ -69,7 +69,9 @@ namespace fnvr::engine
 	constexpr uint32_t kFormFlag_Deleted = 0x20;
 	constexpr uint32_t kFormFlag_Disabled = 0x800;
 	constexpr uint32_t REFR_baseForm = 0x20;
+	constexpr uint32_t REFR_rot = 0x24;                    // NiPoint3, radians
 	constexpr uint32_t REFR_pos = 0x30;                    // NiPoint3
+	constexpr uint32_t REFR_scale = 0x3C;                  // float
 	constexpr uint32_t REFR_parentCell = 0x40;
 	constexpr uint32_t REFR_renderState = 0x64;            // its +0x14 is the 3D root
 	constexpr uint32_t RS_niNode = 0x14;

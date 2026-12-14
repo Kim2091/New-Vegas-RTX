@@ -375,7 +375,8 @@ namespace comp::game::scene_graph
 			const uintptr_t geo = pass ? *reinterpret_cast<const uintptr_t*>(pass) : 0;
 			// A small off-screen target (the local map, a minimap) keeps its
 			// geometry: the API paths never draw into it.
-			if (geo && g_filter && g_filter(geo) && (game::rendering_to_backbuffer || game::offscreen_screen_sized))
+			if (geo && g_filter && g_filter(geo) &&
+				(game::rendering_to_backbuffer || game::offscreen_screen_sized))
 			{
 				g_skipped++;
 				return;

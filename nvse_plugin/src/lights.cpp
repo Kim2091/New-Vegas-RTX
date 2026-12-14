@@ -309,6 +309,27 @@ namespace fnvr::lights
 				engine::PC_effectList, engine::LE_light);
 		}
 
+		// The reference's form IDs and transform (FnvRemixLight, ABI 12). A field
+		// that can't be read stays 0.
+		void placed_ids(uintptr_t ref, FnvRemixLight& o)
+		{
+			uint32_t base = 0, cell = 0;
+			guard::get(ref + engine::FORM_refID, o.ref_id);
+			if (guard::get(ref + engine::REFR_baseForm, base) && guard::plausible(base))
+				guard::get(base + engine::FORM_refID, o.base_id);
+			if (guard::get(ref + engine::REFR_parentCell, cell) && guard::plausible(cell))
+				guard::get(cell + engine::FORM_refID, o.cell_id);
+			// Rotation, position and scale are one block (REFR_rot .. REFR_scale).
+			static_assert(engine::REFR_pos == engine::REFR_rot + 12 && engine::REFR_scale == engine::REFR_rot + 24);
+			float t[7] = {};
+			if (!guard::read(ref + engine::REFR_rot, t, sizeof(t))) return;
+			for (const float f : t)
+				if (!std::isfinite(f)) return;
+			std::memcpy(o.ref_rot, t, sizeof(o.ref_rot));
+			std::memcpy(o.ref_pos, t + 3, sizeof(o.ref_pos));
+			o.ref_scale = t[6];
+		}
+
 		bool fill(Light& l, FnvRemixLight& o)
 		{
 			// NiAVObject world position .. NiLight attenuation, one read.
@@ -336,6 +357,7 @@ namespace fnvr::lights
 			o.kind = l.kind;
 			o.asset_key = l.key;
 			o.listed_by_engine = l.listed_scan == g_scan ? 1 : 0;
+			if (l.kind == FNVR_LK_PLACED && l.owner) placed_ids(l.owner, o);
 			// The engine's own off test: APP_CULLED on the light, or a dimmer
 			// under kLightOffDimmer (a muzzle flash's light after the flash).
 			const bool lit = (o.diffuse[0] + o.diffuse[1] + o.diffuse[2]) > 0.0f && o.dimmer >= engine::kLightOffDimmer;

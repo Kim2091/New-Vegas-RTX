@@ -436,6 +436,13 @@ name with `<user>`.
 Press **F8** in game to mark a moment: it writes a `[Mark]` line to both logs
 and saves a screenshot, so a report can point at where a problem shows.
 
+## Light tuning
+
+Placed lights and glow maps in interiors can be brought to vanilla's
+brightness on the path tracer with per-plugin rule files (`[Lights] Tuning`,
+`[RemixApi] EmissiveTuning`; in development, off by default). See
+[Light and emissive tuning](docs/light-tuning.md).
+
 ## Making Remix mods
 
 To package a Remix mod so that players can sort it in Mod Organizer 2 or Vortex, see

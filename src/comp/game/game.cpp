@@ -17,6 +17,7 @@
 #include "scene_graph.hpp"
 #include "screen_space.hpp"
 #include "nvse_link.hpp"
+#include "light_tuning.hpp"
 #include "underwater.hpp"
 #include "vats.hpp"
 #include "scopes.hpp"
@@ -896,6 +897,11 @@ namespace comp::game
 		g_anim.placed = g_anim.jip = g_anim.guessed = g_anim.checked = g_anim.equal = 0;
 		const bool interior = facts.ready && facts.interior;
 		for (uint32_t k = 0; k < n; k++) settle(s_reg[k], interior);
+		// [Lights] Tuning (docs/light-tuning.md): gains and moved positions of
+		// placed interior lights, and the solo filter's choice.
+		light_tuning::apply(s_reg, n, facts);
+		static std::vector<uint8_t> s_sent;
+		s_sent.assign(n, 0);
 		{
 			const uint32_t r = g_anim.placed + g_anim.jip + g_anim.guessed;
 			g_anim.light_frames += r;
@@ -1019,7 +1025,7 @@ namespace comp::game
 		const FnvRemixLight* player = nullptr;
 		for (uint32_t k = 0; k < n && !player; k++)
 			if (s_reg[k].kind == FNVR_LK_PLAYER) player = &s_reg[k];
-		const bool player_on = player && player->lit;
+		const bool player_on = player && player->lit && light_tuning::keep(0, *player);
 		log_player_light(player, player_on);
 		if (player_on)
 		{
@@ -1043,6 +1049,7 @@ namespace comp::game
 			}
 			if (emit(pl, true))
 			{
+				s_sent[static_cast<size_t>(player - s_reg)] = 1;
 				// What went out, once per change of light / mode / placement and
 				// once per 600 frames: the D3D9 position (render units, (camera-
 				// relative + D) * s), the world position it stands for, the camera
@@ -1086,13 +1093,14 @@ namespace comp::game
 		// light that left it would lose its slot on a camera turn.
 		static std::vector<const FnvRemixLight*> s_order;
 		s_order.clear();
-		uint32_t n_placed = 0, n_effect = 0, n_listed = 0, n_unlit = 0;
+		uint32_t n_placed = 0, n_effect = 0, n_listed = 0, n_unlit = 0, n_solo = 0;
 		for (uint32_t k = 0; k < n; k++)
 		{
 			const FnvRemixLight& l = s_reg[k];
 			if (l.kind == FNVR_LK_PLAYER) continue;
 			(l.kind == FNVR_LK_PLACED ? n_placed : n_effect)++;
 			if (!l.lit) { n_unlit++; continue; }
+			if (!light_tuning::keep(k, l)) { n_solo++; continue; }
 			if (l.listed_by_engine) n_listed++;
 			s_order.push_back(&l);
 		}
@@ -1120,11 +1128,12 @@ namespace comp::game
 		{
 			if (!s_lamps.insert(lamp_key(*l)).second) { n_dup++; continue; }
 			if (i >= MAX_EXTRACTED_LIGHTS) { n_over++; continue; }
-			emit(*l, false);
+			if (emit(*l, false)) s_sent[static_cast<size_t>(l - s_reg)] = 1;
 		}
 
 		// Slots last frame filled and this one did not.
 		release_light_slots(dev, i);
+		light_tuning::after_emit(s_reg, n, s_sent, facts);
 
 		const UINT now = shared::common::ffp_state::get().frame_count();
 		static UINT s_count_log = 0;
@@ -1132,8 +1141,9 @@ namespace comp::game
 		{
 			s_count_log = now;
 			shared::common::log("Lights", std::format("sent {} (registry: placed {}, effect {}, player {}; listed {}, unlit {}, "
-				"over the {} cap {}), duplicates dropped {}, pins {}, Pip-Boy light {}", i, n_placed, n_effect,
-				player ? 1 : 0, n_listed, n_unlit, MAX_EXTRACTED_LIGHTS, n_over, n_dup, facts.pins, player_on ? "on" : "off"),
+				"over the {} cap {}), duplicates dropped {}, pins {}, Pip-Boy light {}{}", i, n_placed, n_effect,
+				player ? 1 : 0, n_listed, n_unlit, MAX_EXTRACTED_LIGHTS, n_over, n_dup, facts.pins, player_on ? "on" : "off",
+				n_solo ? std::format(", held back by the solo filter {}", n_solo) : std::string()),
 				shared::common::LOG_TYPE::LOG_TYPE_DEFAULT, false);
 			shared::common::log("Lights", std::format("animated lights: rest attenuation sent for {} lit lights this frame "
 				"(placed {}, JIP {}, from a change {}), {} light-frames since start (most {} in a frame) | steady placed "

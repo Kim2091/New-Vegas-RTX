@@ -186,4 +186,11 @@ if [[ -d "$ROOT/Data/Config/NewVegasRTX/Scopes" ]]; then
 	mkdir -p "$OUT/Data/Config/NewVegasRTX/Scopes"
 	cp -f "$ROOT"/Data/Config/NewVegasRTX/Scopes/*.ini "$OUT/Data/Config/NewVegasRTX/Scopes/"
 fi
+# Light and emissive tuning rules (docs/light-tuning.md).
+for d in Lights Emissive; do
+	if [[ -d "$ROOT/Data/Config/NewVegasRTX/$d" ]]; then
+		mkdir -p "$OUT/Data/Config/NewVegasRTX/$d"
+		cp -f "$ROOT"/Data/Config/NewVegasRTX/$d/*.ini "$OUT/Data/Config/NewVegasRTX/$d/"
+	fi
+done
 echo "=== Build succeeded: $OUT ==="

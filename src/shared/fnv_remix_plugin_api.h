@@ -26,7 +26,9 @@
 // Bumped when the layout changes, or a field's meaning changes in a way an
 // older build would misread (a reused zero pad is not). Plugin and wrapper are
 // built from one commit; a different value means a mixed install.
-#define FNV_REMIX_ABI 8u
+// 12: FnvRemixLight gained the placed light's form IDs and reference transform
+// (9 to 11 were test builds).
+#define FNV_REMIX_ABI 12u
 
 enum FnvRemixFeature : uint32_t
 {
@@ -165,6 +167,13 @@ struct FnvRemixLight
 	// (placed: its reference and base form, the reference's position and the
 	// light's place in its 3D; the player's light: a constant). 0: none (effect lights).
 	uint64_t asset_key;
+	// ABI 12. Placed lights: the reference's, its base form's and its cell's
+	// form IDs as loaded (load index in the top byte), and the reference's
+	// transform as the plugin file holds it (position, rotation in radians,
+	// scale). 0 / all zero when unknown and for other lights. The light
+	// tuning rules (docs/light-tuning.md) are keyed and fingerprinted by them.
+	uint32_t ref_id, base_id, cell_id;
+	float ref_pos[3], ref_rot[3], ref_scale;
 };
 
 // Where the player is, for the session report.

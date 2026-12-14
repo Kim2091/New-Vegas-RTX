@@ -337,6 +337,12 @@ if "!CUSTOM_COMP!"=="1" (
 if exist "%ROOT%Data\Config\NewVegasRTX\Scopes" (
     xcopy /y /i /q "%ROOT%Data\Config\NewVegasRTX\Scopes\*.ini" "%GAME_OUT%\Data\Config\NewVegasRTX\Scopes\" >nul
 )
+:: The light and emissive tuning rules (docs\light-tuning.md).
+for %%d in (Lights Emissive) do (
+    if exist "%ROOT%Data\Config\NewVegasRTX\%%d" (
+        xcopy /y /i /q "%ROOT%Data\Config\NewVegasRTX\%%d\*.ini" "%GAME_OUT%\Data\Config\NewVegasRTX\%%d\" >nul
+    )
+)
 
 echo.
 echo === Build succeeded: %GAME_OUT%\d3d9.dll, %GAME_OUT%\NewVegasRTX-Reporter.exe ===

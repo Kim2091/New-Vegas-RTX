@@ -174,6 +174,7 @@ namespace shared::common
 			r.api_glow_tint = get_bool("RemixApi", "ApiGlowTint", true);
 			r.shader_bake_hair = get_bool("RemixApi", "ShaderBakeHair", true);
 			r.unlit_emissive_intensity = std::clamp(get_float("RemixApi", "UnlitEmissiveIntensity", 1.0f), 0.0f, 100.0f);
+			r.emissive_tuning = get_bool("RemixApi", "EmissiveTuning", false);
 			r.unlit_debug_log = get_bool("RemixApi", "UnlitDebugLog", false);
 			r.effect_membranes = get_bool("RemixApi", "EffectMembranes", true);
 			r.view_model_camera = get_bool("RemixApi", "ViewModelCamera", true);
@@ -206,11 +207,15 @@ namespace shared::common
 		lights.effect_forward = get_int("Lights", "EffectLightForward", 1);
 		lights.effect_third_person_forward = get_int("Lights", "EffectLightThirdPersonForward", 20);
 		lights.follower_intensity_percent = get_int("Lights", "FollowerIntensityPercent", 100);
+		lights.tuning = get_bool("Lights", "Tuning", false);
+		lights.tuning_cell_rules = get_bool("Lights", "TuningCellRules", false);
+		lights.solo = get_string("Lights", "Solo", "");
 
 		// [Diagnostics]
 		diagnostics.enabled = get_bool("Diagnostics", "Enabled", false);
 		diagnostics.delay_ms = get_int("Diagnostics", "DelayMs", 300000);
 		diagnostics.log_frames = get_int("Diagnostics", "LogFrames", 3);
+		diagnostics.light_dump = get_bool("Diagnostics", "LightDump", false);
 		diagnostics.harvest_ps = get_bool("Diagnostics", "HarvestPS", false);
 		diagnostics.screen_space_log = (std::max)(0, get_int("Diagnostics", "ScreenSpaceLog", 0));
 
@@ -360,8 +365,10 @@ namespace shared::common
 		log("Config", std::format("TexturePacks: HeightMaps={} Suffixes='{}' MaxLoads/frame={} MaxLoadKB/frame={} Evict={}f ExtraArchives='{}'",
 			texture_packs.height_maps ? 1 : 0, texture_packs.height_suffixes, texture_packs.max_loads_per_frame,
 			texture_packs.max_load_kb_per_frame, texture_packs.evict_frames, texture_packs.extra_archives));
-		log("Config", std::format("Lights={} Intensity={}% RangeMode={}",
-			lights.enabled ? 1 : 0, lights.intensity_percent, lights.range_mode));
+		log("Config", std::format("Lights={} Intensity={}% RangeMode={} Tuning={} TuningCellRules={} Solo='{}' | "
+			"RemixApi EmissiveTuning={} | Diagnostics LightDump={}", lights.enabled ? 1 : 0, lights.intensity_percent,
+			lights.range_mode, lights.tuning ? 1 : 0, lights.tuning_cell_rules ? 1 : 0, lights.solo,
+			remix_api.emissive_tuning ? 1 : 0, diagnostics.light_dump ? 1 : 0));
 		log("Config", std::format("SessionReport: Archive={} Reporter={} ArchiveKeep={} ScrubUserName={} Snapshots={} "
 			"HangSeconds={} MarkKey='{}' CrashLogFolder='{}' CrashLog={}", session_report.archive ? 1 : 0,
 			session_report.reporter ? 1 : 0, session_report.archive_keep,

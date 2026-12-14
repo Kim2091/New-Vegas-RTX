@@ -1,4 +1,5 @@
 #include "std_include.hpp"
+#include "light_tuning.hpp"
 #include "api_material.hpp"
 #include "alpha_flags.hpp"
 #include "api_mesh.hpp"
@@ -59,6 +60,12 @@ namespace comp::game::api::material
 		h.add(m.glow_tint, sizeof(m.glow_tint));
 		h.add(m.albedo_tint, sizeof(m.albedo_tint));
 		h.pod(m.emissive_intensity);
+		// [RemixApi] EmissiveTuning (light_tuning.hpp): a new factor is a new material.
+		if (m.glow)
+		{
+			const float ef = light_tuning::emissive_factor(m);
+			if (ef != 1.0f) h.pod(ef);
+		}
 		if (m.hair_bake) h.mix(m.hair_bake);
 		if (m.stealth)
 		{
@@ -876,8 +883,8 @@ namespace comp::game::api::material
 			normal = take(md.normal, md.gloss_alpha ? textures::Flavor::NormalMapFormatAlpha : textures::Flavor::NormalMapNoGloss);
 			if (!normal) return decline(Decline::Texture);
 		}
-		const float glow_intensity = md.emissive_intensity >= 0.0f ? md.emissive_intensity
-			: rc.glow_intensity * md.glow_scale;
+		const float glow_intensity = (md.emissive_intensity >= 0.0f ? md.emissive_intensity
+			: rc.glow_intensity * md.glow_scale) * (md.glow ? light_tuning::emissive_factor(md) : 1.0f);
 		const bool use_glow = md.glow && glow_intensity > 0.0f;
 		if (use_glow)
 		{
