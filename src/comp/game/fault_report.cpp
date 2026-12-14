@@ -7,6 +7,7 @@
 #include "session_files.hpp"
 
 #include "shared/common/remix_api.hpp"
+#include "shared/fnv_exe.hpp"
 
 namespace comp::game::fault_report
 {
@@ -31,8 +32,10 @@ namespace comp::game::fault_report
 			{ "plugin-mismatch", "d3d9.dll and Data\\NVSE\\Plugins\\fnv_remix_nvse.dll come from different versions of the mod. "
 				"Reinstall the mod so both match." },
 			{ "feature-off", "Another mod changed game code this mod relies on, so these features are off:" },
-			{ "unknown-exe", "FalloutNV.exe is not a version this mod knows (Steam or GOG 1.4.0.525, the 4GB patch is fine), "
-				"so its game patches are off." },
+			{ "unknown-exe", "FalloutNV.exe is not a version this mod supports. Only the Steam and GOG FalloutNV.exe 1.4.0.525 "
+				"are supported (the 4GB patch is fine); an Epic Games Store copy works after the Epic Games Patcher (Nexus Mods "
+				"81281). The mod's engine features and its "
+				"xNVSE plugin are off, so the game world does not render and the game can crash." },
 			{ "d3d9ex", "The game's Direct3D device was created as D3D9Ex, so its textures cannot reach the path tracer "
 				"and the world does not render." },
 			{ "incompatible-dll", "A mod that does not work with this mod is loaded:" },
@@ -96,6 +99,20 @@ namespace comp::game::fault_report
 		// Tells the player how to start the game with xNVSE, from its own thread so the game keeps running.
 		DWORD WINAPI xnvse_missing_box(LPVOID)
 		{
+			// The Epic Games Patcher's FalloutNV.exe loads xNVSE from its own
+			// entry point (nvse_steam_loader.dll) and is started by the Epic launcher.
+			if (fnv_exe::known() && fnv_exe::identity().variant->epic_patched)
+			{
+				MessageBoxW(nullptr,
+					L"xNVSE is not running, so New Vegas RTX and most other mods cannot work, and the game can crash or "
+					L"render wrongly.\n\n"
+					L"This is the Epic copy after the Epic Games Patcher. Its FalloutNV.exe loads xNVSE by itself: install "
+					L"xNVSE 6.4.8 or newer into the game folder (nvse_1_4.dll and nvse_steam_loader.dll next to "
+					L"FalloutNV.exe), then start the game from the Epic Games Launcher (Heroic on Linux). Do not use "
+					L"nvse_loader.exe with this executable.",
+					L"New Vegas RTX", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+				return 0;
+			}
 			MessageBoxW(nullptr,
 				L"xNVSE is not running, so New Vegas RTX and most other mods cannot work, and the game can crash or render "
 				L"wrongly.\n\n"
@@ -105,6 +122,25 @@ namespace comp::game::fault_report
 				L"- Mod Organizer 2: choose \"NVSE\" in the drop-down list next to Run, then click Run.\n\n"
 				L"Or apply the FNV 4GB Patcher to FalloutNV.exe. Then FalloutNV.exe loads xNVSE by itself "
 				L"(xNVSE 6.4.8 or newer).",
+				L"New Vegas RTX", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+			return 0;
+		}
+
+		// Tells the player the executable is not supported, from its own thread
+		// so the game keeps running: the notice only shows once the renderer is
+		// up, and the world may never render on such an executable.
+		DWORD WINAPI unknown_exe_box(LPVOID)
+		{
+			const std::wstring text = std::wstring(fnv_exe::identity().epic
+				? L"This is the unpatched Epic Games Store FalloutNV.exe (1.4.0.1338), which New Vegas RTX does not "
+				  L"support. Run the Epic Games Patcher (Nexus Mods, mod 81281) on it first: it turns it into the "
+				  L"supported 1.4.0.525.\n\n"
+				: L"This FalloutNV.exe is not a version New Vegas RTX supports.\n\n") +
+				L"Supported: FalloutNV.exe 1.4.0.525 from Steam or GOG (the FNV 4GB Patcher is fine), or an Epic "
+				L"Games Store copy after the Epic Games Patcher (Nexus Mods, mod 81281).\n\n"
+				L"On this executable the mod's engine features and its xNVSE plugin are off, so the game world "
+				L"does not render and the game can crash.";
+			MessageBoxW(nullptr, text.c_str(),
 				L"New Vegas RTX", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
 			return 0;
 		}
@@ -251,9 +287,11 @@ namespace comp::game::fault_report
 		}
 		shared::common::log_event("Problem", std::format("{}{}{}", kKinds[i].text, clean.empty() ? "" : " ", clean),
 			shared::common::LOG_TYPE::LOG_TYPE_WARN);
-		// A missing xNVSE also gets a message box, since the notice only shows once the renderer is up.
+		// A missing xNVSE and an unknown executable also get a message box, since the notice only shows once the renderer is up.
 		if (first && fault == Fault::XnvseMissing)
 			if (const auto t = CreateThread(nullptr, 0, xnvse_missing_box, nullptr, 0, nullptr); t) CloseHandle(t);
+		if (first && fault == Fault::UnknownExe)
+			if (const auto t = CreateThread(nullptr, 0, unknown_exe_box, nullptr, 0, nullptr); t) CloseHandle(t);
 	}
 
 	const char* check_module(const char* file, const char* product)
