@@ -398,6 +398,12 @@ namespace comp::game
 		__except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 	}
 
+	bool try_get_sun_disc_diameter(float& diameter_deg)
+	{
+		__try { return get_sun_disc_diameter(diameter_deg); }
+		__except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+	}
+
 	static const void* get_sky_unguarded()
 	{
 		auto* mgr = world_manager();
