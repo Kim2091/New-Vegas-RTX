@@ -39,7 +39,7 @@ and `PREMULT_ALPHA`.
 | Unlit FX with a UV transform | NoLighting pass, VS declares the transform | VS constant names |
 | Base pass / lighting-only pass (no-diffuse passthrough, skinned light passes) | pass kind | PS declares a BaseMap / DiffuseMap / TexMap |
 | Water: near, LOD, point-light pass | WATER*, WATER_LOD*, *_SPECULAR_LIGHTING | PS water constants / samplers |
-| Land | LAND* pass (layer count still from the PS's BaseMap[N]) | PS land layout |
+| Land | LAND* pass (layer count from the PS's BaseMap[N]; from the pass where the PS doesn't show it, see below) | PS land layout |
 | Near / far land LOD | ADT_Mn, ADT_MnShp, LANDLO_A (NORMAL in the declaration = near) | PS LOD samplers |
 | FaceGen head | `Fg` pass, or SkinShader with the property's FaceGen flag | PS FaceGen samplers |
 | Premultiplied alpha (flames) | PREMULT_ALPHA pass | PS that declares exactly DiffuseMap + MaterialColor |
@@ -52,8 +52,24 @@ TexCoordTranform c4, SubTexOffsets c15; water ShallowColor c2, DeepColor c3
 (c5 / c6 in the SM2 package 002).
 
 A PS without a constant table reads as its pass's vanilla layout (albedo s0,
-normal s1, FaceGen s2 / s3, water and NoLighting constants), so it still
-routes and binds its albedo.
+normal s1, FaceGen s2 / s3, a land pass's layers, water and NoLighting
+constants), so it still routes and binds its albedo.
+
+Land layers: the passes LAND1O .. LAND7O4_SimpleShp (0x1F7 .. 0x22E) are seven
+layer counts times the eight variants O, O_Shp, O_Simple, O_SimpleShp, O4,
+O4_Shp, O4_Simple, O4_SimpleShp, in the order of the vanilla SLS2092 ..
+SLS2147. The engine binds the pass's N base maps on stages 0 .. N-1 and,
+outside the Simple variants, its N normal maps from stage 7, whatever shader
+draws the pass. So a replaced land shader that has no constant table, or
+whose sampler names are not BaseMap[N] / NormalMap[N], is built from the
+pass's layers like the vanilla one (`[EngineClass] PS 0x... has no constant
+table; pass 0x... (Land) -- read with that pass's vanilla layout`, or
+`[RemixApi] terrain: PS 0x... does not show the BaseMap[N] / NormalMap[N]
+layout; its land pass binds N layers ...`). Where a shader does declare a land
+layout that differs from its pass, the shader's is used and
+`terrain: PS 0x... declares N layers ..., its land pass binds M` is logged
+once. The other land passes (LANDDIFF .., LANDAD .., LANDO_Am) carry no layer
+count; a single layer without normal maps goes to draw capture.
 
 ## Draws with no engine answer
 

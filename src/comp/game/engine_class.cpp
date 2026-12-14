@@ -505,6 +505,24 @@ namespace comp::game::engine_class
 			m.any_classified = true;
 		}
 
+		// LAND1O .. LAND7O4_SimpleShp: seven layer counts, each with the eight
+		// variants O, O_Shp, O_Simple, O_SimpleShp, O4, O4_Shp, O4_Simple,
+		// O4_SimpleShp, in the order of the vanilla SLS2092 .. SLS2147
+		// (identical in every shader package): BaseMap[N] from s0 and, outside
+		// the Simple variants, NormalMap[N] from s7. The engine binds those
+		// stages for the pass, whatever shader draws it.
+		constexpr uint16_t kLand1O = 0x1F7, kLandLastO = 0x22E;
+		constexpr uint8_t kLandNormalStage = 7;
+
+		bool land_layers(const Draw& d, int& layers, bool& normals)
+		{
+			if (d.pass != Pass::Land || d.type < kLand1O || d.type > kLandLastO) return false;
+			const int i = d.type - kLand1O;
+			layers = i / 8 + 1;
+			normals = (i & 2) == 0;
+			return true;
+		}
+
 		// The vanilla layout of a pass (shader packages 003-019; the role
 		// names and registers are the same in every one).
 		bool vanilla_layout(const Draw& d, PsSlotMap& m)
@@ -521,6 +539,26 @@ namespace comp::game::engine_class
 				// SKIN2000-2003 / SLS: FaceGenMap0 s2, FaceGenMap1 s3.
 				if (d.facegen()) { m.facegen0_slot = 2; m.facegen1_slot = 3; m.sampler_count = 4; }
 				return true;
+			case Pass::Land:
+			{
+				// The layer count is in the pass (land_layers). LANDDIFF ..,
+				// LANDAD .. and LANDO_Am carry none: no layout.
+				int layers = 0;
+				bool normals = false;
+				if (!land_layers(d, layers, normals)) return false;
+				set_slot(m, PsSlotRole::Diffuse, 0);
+				m.base_map_count = static_cast<uint8_t>(layers);
+				m.multi_layer_count = layers > 1 ? static_cast<uint8_t>(layers) : uint8_t{ 0 };
+				m.sampler_count = 1;
+				if (normals)
+				{
+					set_slot(m, PsSlotRole::Normal, kLandNormalStage);
+					m.normal_map_count = static_cast<uint8_t>(layers);
+					m.normal_map_reg = kLandNormalStage;
+					m.sampler_count = 2;
+				}
+				return true;
+			}
 			case Pass::LandLod:
 				// SLS2003 / 2006 / 2082: BaseMap s0, the LOD noise / parent maps after it.
 				set_slot(m, PsSlotRole::Diffuse, 0);
@@ -574,6 +612,11 @@ namespace comp::game::engine_class
 		std::unordered_map<uint64_t, std::optional<PsSlotMap>> g_vanilla_maps;
 		uint64_t g_last_map_key = ~0ull;
 		const PsSlotMap* g_last_map = nullptr;
+	}
+
+	bool land_pass_layout(int& layers, bool& normals)
+	{
+		return land_layers(current(), layers, normals);
 	}
 
 	const shared::common::PsSlotMap* ps_map(const shared::common::PsSlotMap* reflected)
