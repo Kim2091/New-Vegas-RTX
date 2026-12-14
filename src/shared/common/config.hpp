@@ -691,6 +691,31 @@ namespace shared::common
 			int refresh_ms = 1500;
 		} save_screenshots;
 
+		// [ScreenEffects]: the game's image-space values (its ImageSpace and
+		// ImageSpace modifier records) handed to the fnv_imagespace RemixFX
+		// effect and the runtime's colour grade (game/imagespace.*).
+		struct screen_effects_settings
+		{
+			// Short screen effects (fades, blur, double vision, radial blur,
+			// the tint of scopes, chems and injuries) drive the effect.
+			bool enabled = true;
+			// The weather's and location's own look (saturation, contrast,
+			// brightness, tint) goes to the runtime's colour grade.
+			bool game_look = false;
+			// 0..1: how much of that look (0 = none, 1 = the game's values).
+			float game_look_strength = 1.0f;
+			// The effect's glow on bright parts of the picture, sized like
+			// the game's. Remix's own bloom is a separate setting.
+			bool glow = false;
+			// Multiplies the game's glow amount.
+			float glow_strength = 1.0f;
+			// Keep the effect on with the Medium and Low graphics presets,
+			// which turn the optional post effects off.
+			bool all_presets = true;
+			// Log the raw values every 100 ms while a short effect plays.
+			bool log_values = false;
+		} screen_effects;
+
 	private:
 		std::string ini_path_;
 		bool loaded_ = false;

@@ -317,6 +317,15 @@ namespace shared::common
 		save_screenshots.enabled = get_bool("SaveScreenshots", "Enabled", true);
 		save_screenshots.refresh_ms = std::clamp(get_int("SaveScreenshots", "RefreshMs", 1500), 250, 60000);
 
+		// [ScreenEffects]
+		screen_effects.enabled = get_bool("ScreenEffects", "Enabled", true);
+		screen_effects.game_look = get_bool("ScreenEffects", "GameLook", false);
+		screen_effects.game_look_strength = std::clamp(get_float("ScreenEffects", "GameLookStrength", 1.0f), 0.0f, 1.0f);
+		screen_effects.glow = get_bool("ScreenEffects", "Glow", false);
+		screen_effects.glow_strength = std::clamp(get_float("ScreenEffects", "GlowStrength", 1.0f), 0.0f, 8.0f);
+		screen_effects.all_presets = get_bool("ScreenEffects", "AllPresets", true);
+		screen_effects.log_values = get_bool("ScreenEffects", "LogValues", false);
+
 		log("Config", std::format("Loaded from: {}", ini_path_));
 		log("Config", std::format("FFP={} AlbedoStage={} TerrainAlbedoStage={} BIAlbedoStage={} "
 			"(every traced draw goes through the Remix API; FFP is for the Pip-Boy and the runtime's D3D9-only lists)",
@@ -406,6 +415,10 @@ namespace shared::common
 		log("Config", std::format("Compatibility: SkipStaleRenderPasses={}", compatibility.skip_stale_render_passes ? 1 : 0));
 		log("Config", std::format("SaveScreenshots: Enabled={} RefreshMs={}", save_screenshots.enabled ? 1 : 0,
 			save_screenshots.refresh_ms));
+		log("Config", std::format("ScreenEffects: Enabled={} GameLook={} GameLookStrength={:.2f} Glow={} GlowStrength={:.2f} "
+			"AllPresets={} LogValues={}", screen_effects.enabled ? 1 : 0, screen_effects.game_look ? 1 : 0,
+			screen_effects.game_look_strength, screen_effects.glow ? 1 : 0, screen_effects.glow_strength,
+			screen_effects.all_presets ? 1 : 0, screen_effects.log_values ? 1 : 0));
 		log("Config", std::format("ScreenSpace: HideScreenSpaceDraws={} ScreenSpaceLog={}",
 			ffp.hide_screen_space_draws ? 1 : 0, diagnostics.screen_space_log));
 	}

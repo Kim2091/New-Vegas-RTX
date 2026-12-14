@@ -11,6 +11,7 @@
 #include "game/nvse_link.hpp"
 #include "game/stable_origin.hpp"
 #include "game/weather.hpp"
+#include "game/imagespace.hpp"
 
 namespace comp
 {
@@ -245,6 +246,8 @@ namespace comp
 
 			update_camera();
 			game::weather::update();
+			// The game's screen effects (fades, blurs, tints) for the fnv_imagespace effect.
+			game::imagespace::update();
 
 			// Disabled cycles push their defaults without touching the sky, so
 			// the toggle also works in interiors and menus.

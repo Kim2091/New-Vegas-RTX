@@ -186,6 +186,12 @@ namespace fnv_exe
 		uintptr_t vtbl_renderer_settings;    // RendererSettingCollection
 		uintptr_t vtbl_ini_setting;          // SettingT<INISettingCollection>
 		uintptr_t vtbl_renderer_setting;     // SettingT<RendererSettingCollection>
+
+		// ---- Image space (comp/game/imagespace.*) ----
+		uintptr_t image_space_manager;       // ImageSpaceManager* (BSShaderManager's, its getter 0x4E3270): the blended image-space values of the frame
+		uintptr_t hit_blur;                  // float, the get-hit edge blur the double-vision shader fades toward (its constants, 0xC03740)
+		uintptr_t hit_blur_scale;            // float, its scale (the same constants)
+		uintptr_t imod_instance_vtbl;        // ImageSpaceModifierInstanceForm's vtable: an instance played from an IMAD record (its +0x1C)
 	};
 
 	// FalloutNV.exe 1.4.0.525 (GOG and Steam).
@@ -263,6 +269,8 @@ namespace fnv_exe
 		0x0103168C, 0x010ED37C, 0x0108AA3C, 0x0107A2CC, 0x0109DD0C, 0x0109CB9C,
 		// INI setting collections
 		0x011F96A0, 0x011F35A4, 0x0101772C, 0x01018508, 0x01017720, 0x010184FC,
+		// Image space
+		0x011F91AC, 0x0120240C, 0x012023FC, 0x0102D12C,
 	};
 
 	// One linker section as the image maps it.
