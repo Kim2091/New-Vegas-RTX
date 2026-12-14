@@ -37,9 +37,16 @@ users will find it in MO2's Overwrite folder.
 
 ## The runtime
 
-The runtime and bridge are in the `runtime/` submodule, on the `fnv/main` branch
-of [Kim2091/dxvk-remix](https://github.com/Kim2091/dxvk-remix/tree/fnv/main).
-Pull requests for them go to that branch, and the same three points apply.
+Up to 1.3.0 the runtime and bridge were the `runtime/` submodule, on the
+`fnv/main` branch of [Kim2091/dxvk-remix](https://github.com/Kim2091/dxvk-remix/tree/fnv/main).
+From 1.4.0 New Vegas RTX runs on the Remix Plus runtime, the `dev` branch of
+[RemixProjGroup/dxvk-remix](https://github.com/RemixProjGroup/dxvk-remix/tree/dev),
+and the wrapper is built against its Remix API header (1.13 or later,
+`deps/bridge_api/remix/`). Parts the wrapper uses that Remix Plus does not have
+yet are declared in `deps/bridge_api/remix_pending.h` until they land there.
+The submodule still points at the old runtime until that move is finished.
+Pull requests for the runtime go to Remix Plus `dev`, and the same three points
+apply.
 
 ## Licence
 
