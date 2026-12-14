@@ -214,6 +214,11 @@ namespace shared::common
 			// glow, alpha cutout or vertex colour), to tell a material problem
 			// from a placement one. New meshes only.
 			bool statics_debug_plain_material = false;
+			// Draw capture: a lit draw blending additively / as a multiply with
+			// its geometry's own NiAlphaProperty (multiply or additive glass:
+			// Rex's brain dome, the Q-35's coils) is drawn with that blend
+			// instead of dropped as a raster light pass (material::own_blend).
+			bool capture_own_blend = true;
 
 			// Time the scene statics' seed pass may take per frame, microseconds
 			// (members of the loaded scene graph recorded without a draw).
