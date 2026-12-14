@@ -2428,7 +2428,17 @@ namespace comp::game::scene_statics
 		{
 			if (!fnv_exe::known()) return 1.0f;
 			uint8_t hdr = 0;
-			if (!sg::read_u8(kHdrOnFlag, hdr) || !hdr) return 1.0f;
+			if (!sg::read_u8(kHdrOnFlag, hdr) || !hdr)
+			{
+				static bool s_logged_off = false;
+				if (!s_logged_off)
+				{
+					s_logged_off = true;
+					shared::common::log("SceneStatics", "static glow: HDR off (0x11F941E), EmittanceColor as the material "
+						"holds it (no emissive mult), as the engine's 0xC03180", shared::common::LOG_TYPE::LOG_TYPE_STATUS);
+				}
+				return 1.0f;
+			}
 			float mult = 1.0f, is = 1.0f;
 			if (!sg::read_f32(mp + kMatEmissiveMult, mult) || !std::isfinite(mult) || mult < 0.0f) mult = 1.0f;
 			uint32_t p = 0;
