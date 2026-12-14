@@ -41,6 +41,11 @@ log says so once.
   unlit effects. Particles, and surfaces that `rtx.conf` keeps on the D3D9
   route (`rtx.lightConverter`), are not tuned. Neither are additive surfaces,
   which the runtime makes emissive itself (`rtx.emissiveBlendOverrideEmissiveIntensity`).
+- Emissives only on placed references that are not actors: statics, clutter,
+  signs and the unlit effects on them. Actors, the first-person view and the
+  Pip-Boy keep their glow at 1, so a carried glow does not change at a door.
+  Glow maps that reach the runtime only through the draw-capture route are not
+  tuned either.
 
 ## Rule files
 
@@ -95,7 +100,10 @@ A light's brightness is multiplied by:
 Curve(static radius) x Scale x [Base] Gain x [Ref] Gain (x [Cell] Gain with TuningCellRules=1)
 ```
 
-- **`[Curve]`** is global: the last file in load order that has one sets it. The
+- **`[Curve]`** is global and comes only from the base game's file
+  (`FalloutNV.esm.ini`). A `[Curve]` in any other plugin's file is ignored and
+  logged. A `[Curve]` whose `Points` doesn't parse, or has no points, counts as
+  unset, `Scale` included. The
   runtime turns every light's falloff into the same physical light, so one curve
   serves all plugins. "Static radius" means the radius the light had when it was
   first seen lit, until the next load or teleport, so a flickering or pulsing
@@ -107,8 +115,11 @@ Curve(static radius) x Scale x [Base] Gain x [Ref] Gain (x [Cell] Gain with Tuni
   for example out of the lamp mesh that buries it. `Lamp` names the fixture it
   was moved into; it is information only.
 - **`[Cell <key>]`** is an interior cell. It applies only with
-  `TuningCellRules=1`, and only once the cell has settled with exactly
-  `Expect=lights:N` lit placed lights of radius above 0.
+  `TuningCellRules=1`. The fingerprint is checked once, when the cell has
+  settled, against its lit placed lights of radius above 0; the result holds
+  until the next load or teleport, so lights culled or switched later don't
+  turn the gain on and off. The cell's emissive gain is fixed at the same
+  moment.
 
 #### Expect: fingerprints
 
@@ -119,8 +130,12 @@ changed that light. A rule with no `Expect` is not used.
 | Section | Checked | Tolerance |
 |---|---|---|
 | `[Ref]` | `base:` the base form's local ID; `pos:` the reference's position; `radius:` the light's static radius | exact; 2 units; 1 unit |
-| `[Base]` | `colour:` the light's colour (0-255); `fade:` its dimmer | 2 levels; 0.01. Not checked on an animated light, whose colour and dimmer belong to its animation. `radius:` is written for reference only, because every placed light adds its own radius offset. |
-| `[Cell]` | `lights:` the lit placed lights in the cell | exact |
+| `[Base]` | `colour:` the light's colour (0-255); `fade:` its dimmer | 2 levels; 0.01. On an animated light (flicker, pulse) only the hue is checked: the colour divided by its brightest channel, within 0.03, because brightness and dimmer belong to the animation. `radius:` is written for reference only, because every placed light adds its own radius offset. |
+| `[Cell]` | `lights:` the lit placed lights in the cell | exact, once after settle |
+
+A `[Ref]` gain is not applied when its base form's `[Base]` fingerprint fails:
+another mod has changed the light, so a cap made for the old one no longer
+fits. The `[Ref]` offset still applies.
 
 A rule that doesn't match is logged once, with what was expected and what was
 found.
@@ -142,7 +157,8 @@ Gain=0.5
 Gain=0.8
 ```
 
-- **`[Route]`** is global, like `[Curve]`. `Glow` is the glow-map route: lit
+- **`[Route]`** is global, like `[Curve]`, and also comes only from the base
+  game's file. `Glow` is the glow-map route: lit
   surfaces with a glow map, using `rtx.fnvProtocol.glowEmissiveIntensity`.
   `Unlit` is the unlit-effect route: unlit effects whose own texture is their
   glow, using `[RemixApi] UnlitEmissiveIntensity`. The factor multiplies those
@@ -152,7 +168,7 @@ Gain=0.8
   Other spellings are normalised when the file is read. The rule also matches
   a texture mod's replacement at the same path. A texture rule needs
   `[TexturePacks] HeightMaps=1` (the default), whose hook records each texture's
-  path.
+  path. With `HeightMaps=0` the log says once that texture rules are not used.
 
 ## The light dump
 

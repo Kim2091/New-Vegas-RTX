@@ -97,6 +97,7 @@ namespace comp::game::light_rules
 		std::unordered_map<uint32_t, LightRule> bases, refs, cells;
 		std::unordered_map<std::string, float> glow, unlit;
 		uint32_t dropped_unloaded = 0;   // rules for plugins not in the load order
+		std::vector<std::string> ignored_globals;   // [Curve] / [Route] in a file that may not set them
 		size_t files = 0;
 		bool empty() const { return !curve.set && !route.set && bases.empty() && refs.empty() && cells.empty() &&
 			glow.empty() && unlit.empty(); }
@@ -104,7 +105,10 @@ namespace comp::game::light_rules
 
 	// Adds one parsed file in load order (later files override earlier ones,
 	// rule by rule). `load_index`: lower-case plugin name -> its load index.
-	void merge(const Parsed& p, const std::unordered_map<std::string, uint32_t>& load_index, Rules& into);
+	// `globals`: the file may set [Curve] and [Route] (only the base game's
+	// file, the one New Vegas RTX ships); other files' are listed in
+	// ignored_globals.
+	void merge(const Parsed& p, const std::unordered_map<std::string, uint32_t>& load_index, Rules& into, bool globals);
 
 	// ---- Evaluation --------------------------------------------------------------
 
@@ -140,6 +144,7 @@ namespace comp::game::light_rules
 	constexpr float kRadiusTolerance = 1.0f;
 	constexpr float kColourTolerance = 2.0f;   // in 0..255 levels
 	constexpr float kFadeTolerance = 0.01f;
+	constexpr float kHueTolerance = 0.03f;      // animated lights: colour / its brightest channel
 
 	bool base_matches(const Expect& e, const LightIn& l);
 	bool ref_matches(const Expect& e, const LightIn& l);

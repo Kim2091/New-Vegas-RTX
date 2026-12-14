@@ -93,6 +93,11 @@ namespace comp::game::api::material
 		// >= 0: the emissive intensity itself instead of
 		// rtx.fnvProtocol.glowEmissiveIntensity * glow_scale (unlit FX).
 		float emissive_intensity = -1.0f;
+		// The surface belongs to a placed non-actor reference, not the view
+		// model, the Pip-Boy or an actor (the scene statics; unlit FX whose
+		// geometry the owner map names). The scope of [RemixApi]
+		// EmissiveTuning (light_tuning.hpp); in the key through its factor.
+		bool placed_ref = false;
 		// MaterialInfoOpaqueAlbedoTintEXT (0..16 per channel, gamma space):
 		// the part of a tint above 1 that vertex colours can't hold. Chained
 		// only when not white and the bridge client forwards the struct

@@ -2666,6 +2666,7 @@ namespace comp::game::scene_statics
 					((sf >> 10) & 3u) == kNiDrawCw);
 			}
 			md.path = "seed";
+			md.placed_ref = true;   // the owner map's non-actor references
 			md.plain = cfg().statics_debug_plain_material;
 			const uint64_t mkey = material::key(md);
 			auto mit = g_mats.find(mkey);
@@ -3855,6 +3856,7 @@ namespace comp::game::scene_statics
 				dr.diffuse_d3d = ed.d3d;
 			}
 			md.path = "scene";
+			md.placed_ref = true;   // the owner map's non-actor references
 			md.plain = r.statics_debug_plain_material;
 			if (dr.col.ok() && material::hair_tint(psmap, dr.hair_tint))
 			{

@@ -822,6 +822,14 @@ namespace comp::game::api_submit
 			material::sampler_from_stage(dev, psmap->slot(PsSlotRole::Diffuse), md);
 			material::clamp_from_geometry(scene_graph::current_geometry(), md);
 			md.path = "unlit";
+			// Light tuning's emissive scope: a placed non-actor reference's FX, not the view model's
+			// (asked only with EmissiveTuning on: a plugin call per draw).
+			if (cfg.emissive_tuning && !game::uses_viewmodel_projection())
+				if (const uintptr_t g = scene_graph::current_geometry())
+				{
+					FnvRemixOwner ow{};
+					md.placed_ref = nvse_link::owner_of(g, ow) && !(ow.flags & FNVR_OW_ACTOR);
+				}
 			const bool tinted = mc[0] != 1.0f || mc[1] != 1.0f || mc[2] != 1.0f;
 			const bool hdr = mc[0] > 1.0f || mc[1] > 1.0f || mc[2] > 1.0f;
 			if (hdr && material::albedo_tint_supported())

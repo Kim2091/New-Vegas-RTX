@@ -120,8 +120,8 @@ int main(int argc, char** argv)
 	check(e.glow.count("textures\\clutter\\vaultlamp01_g.dds") == 1, "texture path normalised");
 	std::unordered_map<std::string, uint32_t> index = { { "falloutnv.esm", 0 }, { "deadmoney.esm", 1 } };
 	lr::Rules r;
-	lr::merge(p, index, r);
-	lr::merge(e, index, r);
+	lr::merge(p, index, r, true);
+	lr::merge(e, index, r, true);
 	check(r.bases.count(0x000695BE) && r.refs.count(0x000A46BC) && r.cells.count(0x0011641C), "rules keyed by form ID");
 	check(r.dropped_unloaded == 1, "rule for a plugin not loaded dropped");
 
@@ -129,8 +129,24 @@ int main(int argc, char** argv)
 	lr::Parsed later;
 	lr::parse("[Base FalloutNV.esm:0695BE]\nExpect=fade:1.25\nGain=2\n", "Patch.esp.ini", later);
 	lr::Rules r2 = r;
-	lr::merge(later, index, r2);
+	lr::merge(later, index, r2, false);
 	check(near(r2.bases.at(0x000695BE).gain, 2.0f) && r2.curve.set, "later file overrides a rule, curve kept");
+
+	// Only the base game's file sets the global curve and route.
+	lr::Parsed mod;
+	lr::parse("[Curve]\nScale=9\nPoints=100:1\n[Route]\nAnchor=3\n", "Mod.esp.ini", mod);
+	lr::Rules r3 = r;
+	lr::merge(mod, index, r3, false);
+	check(near(r3.curve.scale, 0.5f) && near(r3.route.anchor, 0.8117f) && r3.ignored_globals.size() == 2,
+		"a mod's [Curve] / [Route] are ignored and listed");
+
+	// A [Curve] whose Points don't parse is no curve (not Scale alone).
+	lr::Parsed bad;
+	lr::parse("[Curve]\nScale=0.6\nPoints=100:x\n", "Bad.ini", bad);
+	check(!bad.curve.set && !bad.errors.empty(), "bad Points: the curve is unset");
+	lr::Parsed nopts;
+	lr::parse("[Curve]\nScale=0.6\n", "NoPoints.ini", nopts);
+	check(!nopts.curve.set, "no Points: the curve is unset");
 
 	// ---- Evaluation ----
 	lr::LightIn l = fill_light();
@@ -153,7 +169,20 @@ int main(int argc, char** argv)
 	check(!(o.applied & lr::kBase) && (o.failed & lr::kFailBase), "base fingerprint: a recoloured base loses its rule");
 	recoloured.animated = true;
 	o = lr::evaluate(r, recoloured, false);
-	check((o.applied & lr::kBase) != 0, "an animated light's colour is not checked");
+	check(!(o.applied & lr::kBase) && (o.failed & lr::kFailBase), "an animated light is fingerprinted by its hue");
+	lr::LightIn dimmed = l;
+	dimmed.animated = true;
+	for (float& c : dimmed.diffuse) c *= 0.4f;
+	dimmed.dimmer = 0.3f;
+	o = lr::evaluate(r, dimmed, false);
+	check((o.applied & lr::kBase) != 0, "an animated light's brightness and fade are not checked");
+
+	// A changed base drops the reference's gain (a cap fitted to the old light), keeps its offset.
+	lr::LightIn changed = recoloured;
+	changed.animated = false;
+	o = lr::evaluate(r, changed, false);
+	check((o.failed & lr::kFailBase) && (o.applied & lr::kRef) && (o.applied & lr::kOffset) &&
+		near(o.gain, r.curve.at(436.0f) * 0.5f), "base fingerprint failed: no ref gain, offset kept");
 
 	lr::LightIn ff = l;
 	ff.ref_id = 0xFF0A46BC;

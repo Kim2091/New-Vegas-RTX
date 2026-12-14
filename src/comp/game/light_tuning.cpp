@@ -85,7 +85,9 @@ namespace comp::game::light_tuning
 					lr::Parsed p;
 					const std::string label = session_files::utf8(std::wstring(kind)) + "\\" + name + ".ini";
 					lr::parse(text, label, p);
-					lr::merge(p, g_index, g_rules);
+					// Only the base game's file (the one New Vegas RTX ships) sets the
+					// global [Curve] and [Route]: the conversion is the runtime's, not a mod's.
+					lr::merge(p, g_index, g_rules, index == 0);
 					read.push_back(label);
 					errors.insert(errors.end(), p.errors.begin(), p.errors.end());
 				}
@@ -98,6 +100,12 @@ namespace comp::game::light_tuning
 				g_rules.cells.size(), g_rules.route.set ? "yes" : "no", g_rules.route.anchor, g_rules.route.glow,
 				g_rules.route.unlit, g_rules.glow.size() + g_rules.unlit.size(), g_rules.dropped_unloaded, errors.size()),
 				read.empty() || !errors.empty() ? shared::common::LOG_TYPE::LOG_TYPE_WARN : shared::common::LOG_TYPE::LOG_TYPE_STATUS);
+			for (const auto& g : g_rules.ignored_globals)
+				log(g + " ignored: only the base game's file (" + (g_names.empty() ? std::string() : g_names[0]) +
+					".ini) sets the global [Curve] and [Route]", shared::common::LOG_TYPE::LOG_TYPE_WARN);
+			if ((!g_rules.glow.empty() || !g_rules.unlit.empty()) && !tex_pack::hook_installed())
+				log("texture rules are not used: [TexturePacks] HeightMaps=0 at startup, so no texture paths are recorded "
+					"(the [Route] constants still apply)", shared::common::LOG_TYPE::LOG_TYPE_WARN);
 			for (size_t k = 0; k < errors.size() && k < 20; k++) log("  " + errors[k], shared::common::LOG_TYPE::LOG_TYPE_WARN);
 			if (errors.size() > 20) log(std::format("  ... {} more", errors.size() - 20), shared::common::LOG_TYPE::LOG_TYPE_WARN);
 		}
@@ -210,7 +218,21 @@ namespace comp::game::light_tuning
 		uint32_t g_player_cell = 0;                             // the player's cell (from place()), this cut
 		bool g_player_cell_read = false;
 		float g_cell_emissive = 1.0f;                           // the player's cell's [Cell] gain, when it applies
+		bool g_cell_emissive_latched = false;
+		// [Cell] fingerprints, latched once per cell after it settled: a count
+		// per frame would flap as lights cull, and each new emissive gain
+		// would make new materials.
+		std::unordered_map<uint32_t, bool> g_cell_ok;
 		bool g_interior = false;
+
+		bool interior_now()
+		{
+			// From the facts, not the last update_lights: lights can be off at
+			// run time while emissives still draw.
+			if (!nvse_link::linked()) return false;
+			const FnvRemixFacts& f = nvse_link::facts();
+			return f.ready && f.interior;
+		}
 		std::unordered_set<uint64_t> g_failed_logged;           // (kind << 32 | form ID)
 		bool g_logged_intensity = false;
 
@@ -365,6 +387,8 @@ namespace comp::game::light_tuning
 			g_player_cell = 0;
 			g_player_cell_read = false;
 			g_cell_emissive = 1.0f;
+			g_cell_emissive_latched = false;
+			g_cell_ok.clear();
 		}
 
 		const bool tuning = cfg.lights.tuning;
@@ -417,8 +441,21 @@ namespace comp::game::light_tuning
 				in.animated = (l.anim & (FNVR_LA_ATTEN | FNVR_LA_AMBIENT | FNVR_LA_GUESS)) != 0;
 				if (cell_rules)
 					if (const auto c = g_rules.cells.find(l.cell_id); c != g_rules.cells.end())
-						in.cell_ok = facts.settled && c->second.expect.has_lights && g_cell_lights[l.cell_id] == c->second.expect.lights;
-				i.out = lr::evaluate(g_rules, in, cell_rules);
+					{
+						auto ok = g_cell_ok.find(l.cell_id);
+						if (ok == g_cell_ok.end() && facts.settled)
+						{
+							ok = g_cell_ok.emplace(l.cell_id, c->second.expect.has_lights &&
+								g_cell_lights[l.cell_id] == c->second.expect.lights).first;
+							log(std::format("[Cell] {} {}: {} lit placed lights after the cell settled, the rule expects {}",
+								key_of(l.cell_id), ok->second ? "applies" : "does NOT apply", g_cell_lights[l.cell_id],
+								c->second.expect.lights), ok->second ? shared::common::LOG_TYPE::LOG_TYPE_STATUS
+								: shared::common::LOG_TYPE::LOG_TYPE_WARN);
+						}
+						in.cell_ok = ok != g_cell_ok.end() && ok->second;
+					}
+				// Before the cell's fingerprint is latched its rule is neither applied nor failed.
+				i.out = lr::evaluate(g_rules, in, cell_rules && (g_cell_ok.count(l.cell_id) || !g_rules.cells.count(l.cell_id)));
 				i.tuned = true;
 				i.dimmer_in = l.dimmer;
 				std::memcpy(i.pos_in, l.pos, sizeof(i.pos_in));
@@ -439,7 +476,11 @@ namespace comp::game::light_tuning
 					if (i.out.applied & lr::kOffset) g_moved++;
 					if (i.out.failed) g_failed++;
 				}
-				if ((i.out.applied & lr::kCell) && l.cell_id == g_player_cell) g_cell_emissive = i.out.cell->gain;
+				if ((i.out.applied & lr::kCell) && l.cell_id == g_player_cell && !g_cell_emissive_latched)
+				{
+					g_cell_emissive = i.out.cell->gain;
+					g_cell_emissive_latched = true;
+				}
 			}
 			else if (g_solo.mode != SoloMode::Off && l.kind == FNVR_LK_PLACED && l.ref_id)
 			{
@@ -458,7 +499,7 @@ namespace comp::game::light_tuning
 				break;
 			}
 		}
-		if (!(g_interior && cell_rules)) g_cell_emissive = 1.0f;
+		if (!(g_interior && cell_rules)) { g_cell_emissive = 1.0f; g_cell_emissive_latched = false; }
 
 		if (++g_frames >= 600)
 		{
@@ -503,8 +544,11 @@ namespace comp::game::light_tuning
 		const bool solo_lights = g_solo.mode == SoloMode::Base || g_solo.mode == SoloMode::Ref ||
 			(g_solo.mode == SoloMode::Group && g_solo.group != lr::Group::Emissives);
 		if (solo_lights) return 0.0f;   // a light capture: no emissive surfaces
-		if (!emissive_on() || !g_interior || !g_loaded) return 1.0f;
-		if (m.path && std::strcmp(m.path, "particles") == 0) return 1.0f;   // not in the census
+		if (!emissive_on() || !g_loaded) return 1.0f;
+		// Placed non-actor references only (scene statics, unlit FX on them): a
+		// carried glow (the Pip-Boy, a weapon, an actor's) keeps one brightness
+		// through every door.
+		if (!m.placed_ref || !interior_now()) return 1.0f;
 		const bool unlit = m.emissive_intensity >= 0.0f;
 		std::string path;
 		if (!(unlit ? g_rules.unlit : g_rules.glow).empty()) path = tex_pack::path_of(m.glow);

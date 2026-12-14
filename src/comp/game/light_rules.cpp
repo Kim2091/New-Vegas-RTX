@@ -340,6 +340,13 @@ namespace comp::game::light_rules
 				break;
 			}
 		}
+		// A [Curve] without usable Points would leave Scale alone on every
+		// light: no curve at all.
+		if (out.curve.set && out.curve.points.empty())
+		{
+			out.errors.push_back(std::format("{}: [Curve] has no usable Points: the curve is not used", file));
+			out.curve = Curve{};
+		}
 		// A rule whose Expect line was bad keeps no fingerprint; one that names
 		// none at all would apply to anything a mod put at that ID: both are
 		// dropped rather than guessed.
@@ -358,11 +365,19 @@ namespace comp::game::light_rules
 			}
 	}
 
-	void merge(const Parsed& p, const std::unordered_map<std::string, uint32_t>& load_index, Rules& into)
+	void merge(const Parsed& p, const std::unordered_map<std::string, uint32_t>& load_index, Rules& into, bool globals)
 	{
 		into.files++;
-		if (p.curve.set) into.curve = p.curve;
-		if (p.route.set) into.route = p.route;
+		if (globals)
+		{
+			if (p.curve.set) into.curve = p.curve;
+			if (p.route.set) into.route = p.route;
+		}
+		else
+		{
+			if (p.curve.set) into.ignored_globals.push_back(p.curve.file + " [Curve]");
+			if (p.route.set) into.ignored_globals.push_back(p.route.file + " [Route]");
+		}
 		auto add = [&](const std::map<std::pair<std::string, uint32_t>, LightRule>& from,
 			std::unordered_map<uint32_t, LightRule>& to) {
 			for (const auto& [key, rule] : from)
@@ -381,9 +396,19 @@ namespace comp::game::light_rules
 
 	bool base_matches(const Expect& e, const LightIn& l)
 	{
-		// Animated lights carry an animation's colour and dimmer: only the
-		// form IDs say it is the same light.
-		if (l.animated) return true;
+		// An animated light's colour and dimmer move with its animation; its
+		// hue doesn't: the colour is compared normalised to its brightest
+		// channel, and the fade is not compared.
+		if (l.animated)
+		{
+			if (!e.has_colour) return true;
+			const float lm = (std::max)({ l.diffuse[0], l.diffuse[1], l.diffuse[2] });
+			const float em = static_cast<float>((std::max)({ e.colour[0], e.colour[1], e.colour[2] }));
+			if (!(lm > 0.0f) || !(em > 0.0f)) return lm <= 0.0f && em <= 0.0f;
+			for (int k = 0; k < 3; k++)
+				if (std::fabs(l.diffuse[k] / lm - static_cast<float>(e.colour[k]) / em) > kHueTolerance) return false;
+			return true;
+		}
 		if (e.has_colour)
 			for (int k = 0; k < 3; k++)
 				if (std::fabs(l.diffuse[k] * 255.0f - static_cast<float>(e.colour[k])) > kColourTolerance) return false;
@@ -426,7 +451,10 @@ namespace comp::game::light_rules
 			if (ref_matches(it->second.expect, l))
 			{
 				o.ref = &it->second;
-				o.gain *= it->second.gain;
+				// A changed base (its fingerprint failed) makes the reference's
+				// gain, a cap fitted to the old light, meaningless; the offset
+				// is about the lamp mesh and stays.
+				if (!(o.failed & kFailBase)) o.gain *= it->second.gain;
 				o.applied |= kRef;
 				if (it->second.has_offset)
 				{
