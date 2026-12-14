@@ -3708,7 +3708,8 @@ namespace comp::game::scene_statics
 				}
 				else if (func != D3DCMP_ALWAYS) return refuse(rec, Reason::AlphaFunc);
 			}
-			material::blend_test_as_cutout(md);
+			// md.diffuse is set further down; the albedo the PS samples is bound now.
+			material::blend_test_as_cutout(md, ffp.cur_texture(psmap->slot(PsSlotRole::Diffuse)));
 			dr.claim = md.blend ? (md.alpha_func ? kClaimBlendTest : kClaimBlend) : (md.alpha_func ? kClaimTest : 0u);
 
 			// Buffers the engine streams into or refills can't be cached

@@ -158,6 +158,7 @@ namespace shared::common
 				r.scene_base_types = { 0x20, 0x21, 0x15, 0x16, 0x17, 0x1B, 0x1C, 0x1E, 0x22, 0x26, 0x27,
 					0x18, 0x19, 0x1A, 0x1D, 0x1F, 0x28, 0x29, 0x2E, 0x2F, 0x31 };
 			r.scene_claim_alpha_blend = std::clamp(get_int("RemixApi", "SceneClaimAlphaBlend", 2), 0, 2);
+			r.translucent_blend_test = get_bool("RemixApi", "TranslucentBlendTest", true);
 			r.scene_decal_category = get_bool("RemixApi", "SceneDecalCategory", true);
 			r.scene_glow_grey_tint = get_bool("RemixApi", "SceneGlowGreyTint", true);
 			r.scene_land_shape_statics = get_bool("RemixApi", "SceneLandShapeStatics", true);

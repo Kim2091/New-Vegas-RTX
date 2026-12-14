@@ -106,6 +106,21 @@ namespace comp::game::api::textures
 	bool read_bgra8(IDirect3DBaseTexture9* tex, uint32_t& width, uint32_t& height, uint32_t& levels,
 		std::vector<uint8_t>& out, const char*& reject, uint32_t max_size = 0);
 
+	// What a texture's alpha holds, from one read of a level no larger than
+	// 256 (read_bgra8), cached per texture and re-checked once a frame against
+	// the texture's desc and sampled top-level hash.
+	//   Binary:      what is visible (alpha >= 16) is mostly near-opaque
+	//                (>= 224): decals, foliage cards, fences, grates. A soft
+	//                edge doesn't count against it.
+	//   Translucent: at least half of what is visible is partly transparent
+	//                (16..223): glass.
+	//   Unknown:     not readable (D3DPOOL_DEFAULT, render target, cube /
+	//                volume, a format read_bgra8 doesn't take) or nothing
+	//                visible.
+	// One [Alpha] log line per texture classified.
+	enum class AlphaClass : uint8_t { Unknown, Binary, Translucent };
+	AlphaClass alpha_class(IDirect3DBaseTexture9* tex);
+
 	// The bridge client forwards remixapi_TextureInfoHostImportEXT (checked
 	// once, by its log text in the client image), so float textures can be
 	// uploaded and DXT1 colour uploads keep their alpha (BC1_RGBA). An older

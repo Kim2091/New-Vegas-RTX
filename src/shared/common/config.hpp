@@ -243,6 +243,11 @@ namespace shared::common
 			// INVSRCALPHA) only; additive and other factors (effects) go through
 			// draw capture.
 			int scene_claim_alpha_blend = 2;
+			// [RemixApi] TranslucentBlendTest: a blended + alpha-tested draw whose
+			// albedo is mostly partly transparent (glass: Rex's brain dome, the
+			// Q-35's coils) keeps its blend instead of becoming a cutout at alpha
+			// 128, which cut such glass away completely (material::blend_test_as_cutout).
+			bool translucent_blend_test = true;
 			// Decals get REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_STATIC (DYNAMIC for
 			// the dynamic-decal flag or a moving draw) on every world path
 			// (scene statics, draw capture, unlit; api_material decal_of): the
