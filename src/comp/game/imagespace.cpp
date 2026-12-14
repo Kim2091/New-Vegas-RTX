@@ -110,13 +110,16 @@ namespace comp::game::imagespace
 
 		// What the game's records allow, with room: anything else is not
 		// image-space data (a wrong address, or data not filled in yet).
+		// A modifier's curve can overshoot below zero (Med-X takes saturation
+		// to -0.0125), which the game's shader takes as it is; the values
+		// sent are clamped at zero further down.
 		bool plausible(const Raw& r)
 		{
-			if (!in(r.cur[kSat], 0.0f, 50.0f) || !in(r.cur[kPivot], -10.0f, 10.0f) ||
-				!in(r.cur[kContrast], 0.0f, 50.0f) || !in(r.cur[kBright], 0.0f, 50.0f)) return false;
+			if (!in(r.cur[kSat], -10.0f, 50.0f) || !in(r.cur[kPivot], -10.0f, 10.0f) ||
+				!in(r.cur[kContrast], -10.0f, 50.0f) || !in(r.cur[kBright], -10.0f, 50.0f)) return false;
 			for (int i = 0; i < 4; i++)
-				if (!in(r.cur[kTint + i], -0.01f, 50.0f) || !in(r.cur[kFade + i], -0.01f, 50.0f)) return false;
-			return in(r.blur, -0.01f, 1000.0f) && in(r.dbl, -0.01f, 100.0f) && in(r.radial[0], -0.01f, 1000.0f);
+				if (!in(r.cur[kTint + i], -1.0f, 50.0f) || !in(r.cur[kFade + i], -1.0f, 50.0f)) return false;
+			return in(r.blur, -1.0f, 1000.0f) && in(r.dbl, -1.0f, 100.0f) && in(r.radial[0], -1.0f, 1000.0f);
 		}
 
 		float clean(float v, float lo, float hi, float fallback)
