@@ -194,6 +194,9 @@ namespace shared::common
 		// [Skinning]
 		skinning.enabled = get_bool("Skinning", "Enabled", true);
 
+		// [Compatibility]
+		compatibility.skip_stale_render_passes = get_bool("Compatibility", "SkipStaleRenderPasses", true);
+
 		// [Lights]
 		lights.enabled = get_bool("Lights", "Enabled", true);
 		lights.intensity_percent = get_int("Lights", "IntensityPercent", 100);
@@ -388,6 +391,7 @@ namespace shared::common
 			"Recoil={:.2f}", weapon_motion.enabled ? 1 : 0, weapon_motion.ironsights ? 1 : 0, weapon_motion.breathing,
 			weapon_motion.inertia, weapon_motion.bob, weapon_motion.recoil));
 		log("Config", std::format("StealthField: Enabled={} Ior={:.3f}", stealth_field.enabled ? 1 : 0, stealth_field.ior));
+		log("Config", std::format("Compatibility: SkipStaleRenderPasses={}", compatibility.skip_stale_render_passes ? 1 : 0));
 		log("Config", std::format("SaveScreenshots: Enabled={} RefreshMs={}", save_screenshots.enabled ? 1 : 0,
 			save_screenshots.refresh_ms));
 		log("Config", std::format("ScreenSpace: HideScreenSpaceDraws={} ScreenSpaceLog={}",
