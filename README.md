@@ -440,7 +440,8 @@ and saves a screenshot, so a report can point at where a problem shows.
 
 Placed lights and glow maps in interiors can be brought to vanilla's
 brightness on the path tracer with per-plugin rule files (`[Lights] Tuning`,
-`[RemixApi] EmissiveTuning`; in development, off by default). See
+`[RemixApi] EmissiveTuning`; both on by default, set them to 0 to go
+back to the plain lights). See
 [Light and emissive tuning](docs/light-tuning.md).
 
 ## Making Remix mods

@@ -7,16 +7,17 @@ Light tuning brings placed interior lights and emissive surfaces back to
 vanilla's brightness and mood, with rule files made offline from the game's
 data.
 
-Status: in development for 1.4.0. The options are off by default until the
-in-game checks are done.
+Status: new in 1.4.0 and on by default. The rules for the base game were
+calculated from its data, so some rooms may still look too bright or too dark.
+Set `Tuning` and `EmissiveTuning` to 0 for the plain lights.
 
 ## Options
 
 | Option | Default | What it does |
 |---|---|---|
-| `[Lights] Tuning` | 0 | Applies the light rules: gains and moved positions for placed lights in interior cells. |
+| `[Lights] Tuning` | 1 | Applies the light rules: gains and moved positions for placed lights in interior cells. |
 | `[Lights] TuningCellRules` | 0 | With `Tuning`, also applies the `[Cell]` gains. These are per-cell predictions until they are checked in game. They also scale that cell's emissive surfaces. |
-| `[RemixApi] EmissiveTuning` | 0 | Applies the emissive rules to glow maps and unlit effects in interior cells. |
+| `[RemixApi] EmissiveTuning` | 1 | Applies the emissive rules to glow maps and unlit effects in interior cells. |
 | `[Diagnostics] LightDump` | 0 | Writes a light dump once each interior cell has settled (see below). |
 | `[Lights] Solo` | empty | Debug only. Starts with the solo filter set (see below). |
 

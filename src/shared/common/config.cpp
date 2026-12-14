@@ -174,7 +174,7 @@ namespace shared::common
 			r.api_glow_tint = get_bool("RemixApi", "ApiGlowTint", true);
 			r.shader_bake_hair = get_bool("RemixApi", "ShaderBakeHair", true);
 			r.unlit_emissive_intensity = std::clamp(get_float("RemixApi", "UnlitEmissiveIntensity", 1.0f), 0.0f, 100.0f);
-			r.emissive_tuning = get_bool("RemixApi", "EmissiveTuning", false);
+			r.emissive_tuning = get_bool("RemixApi", "EmissiveTuning", true);
 			r.unlit_debug_log = get_bool("RemixApi", "UnlitDebugLog", false);
 			r.effect_membranes = get_bool("RemixApi", "EffectMembranes", true);
 			r.view_model_camera = get_bool("RemixApi", "ViewModelCamera", true);
@@ -207,7 +207,7 @@ namespace shared::common
 		lights.effect_forward = get_int("Lights", "EffectLightForward", 1);
 		lights.effect_third_person_forward = get_int("Lights", "EffectLightThirdPersonForward", 20);
 		lights.follower_intensity_percent = get_int("Lights", "FollowerIntensityPercent", 100);
-		lights.tuning = get_bool("Lights", "Tuning", false);
+		lights.tuning = get_bool("Lights", "Tuning", true);
 		lights.tuning_cell_rules = get_bool("Lights", "TuningCellRules", false);
 		lights.solo = get_string("Lights", "Solo", "");
 

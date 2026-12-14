@@ -328,7 +328,7 @@ namespace shared::common
 			// Emissive tuning (docs/light-tuning.md): the [Route] constants and
 			// texture gains of Data\Config\NewVegasRTX\Emissive\ on the glow and
 			// unlit materials in interior cells.
-			bool emissive_tuning = false;
+			bool emissive_tuning = true;
 			// One [RemixApi] "unlit draw" line per distinct draw (texture, UV
 			// transform, vertex colour, MaterialColor, blend, decision), at most
 			// 256 a session.
@@ -411,7 +411,7 @@ namespace shared::common
 			int follower_intensity_percent = 100;  // the Pip-Boy light: extra multiplier
 			// Light tuning (docs/light-tuning.md): the rule files in
 			// Data\Config\NewVegasRTX\Lights\ for placed interior lights.
-			bool tuning = false;
+			bool tuning = true;
 			bool tuning_cell_rules = false;        // also the files' [Cell] gains (a prediction until checked in game)
 			std::string solo;                      // debug: the solo filter at startup ("" = off; see light_tuning.hpp)
 		} lights;
