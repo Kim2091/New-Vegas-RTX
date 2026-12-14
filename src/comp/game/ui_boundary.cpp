@@ -5,6 +5,7 @@
 #include "menu_scene.hpp"
 #include "nvse_link.hpp"
 #include "scene_graph.hpp"
+#include "vats_highlight.hpp"
 #include "shared/fnv_exe.hpp"
 #include "shared/common/ffp_state.hpp"
 
@@ -166,6 +167,8 @@ namespace comp::game::ui_boundary
 		}
 		g_frame_injected = true;
 		++g_injections;
+		// The VATS overlay goes over the path-traced image, under the HUD.
+		vats_highlight::composite(dev);
 		if (!g_logged_first)
 		{
 			g_logged_first = true;

@@ -156,6 +156,14 @@ namespace comp::game
 	bool pause_raster_only(IDirect3DDevice9* dev);
 	void resume_raster_only(IDirect3DDevice9* dev);
 
+	// The same query around a draw of the wrapper's choosing, whatever its
+	// target and projection (the VATS target mask, vats_highlight.hpp): true
+	// when it began the query, which end_raster_only then ends. False when
+	// one is already active (the draw is inside it) or none can be made;
+	// raster_only_active tells the two apart.
+	bool force_raster_only(IDirect3DDevice9* dev);
+	bool raster_only_active();
+
 	// --- Point lights ---
 
 	// The engine monitor plugin's light registry -> D3D9 SetLight / LightEnable

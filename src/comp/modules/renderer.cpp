@@ -23,6 +23,7 @@
 #include "comp/game/menu_scene.hpp"
 #include "comp/game/engine_class.hpp"
 #include "comp/game/ui_boundary.hpp"
+#include "comp/game/vats_highlight.hpp"
 
 /*
  * Draw routing (docs/fnv-api-only.md).
@@ -766,6 +767,57 @@ namespace comp
 	}
 
 	/*
+	 * VATS (game/vats_highlight.hpp): a draw of the target into the engine's
+	 * highlight mask, or the image-space pass that turns the mask into the
+	 * highlight. Returns false when the draw is neither (or the overlay
+	 * pass cannot be redirected) and takes the ordinary routes.
+	 *
+	 * A mask draw goes to the device with the game's shaders inside the
+	 * raster-only query; without the query it is not drawn, as before. The
+	 * overlay pass is drawn into the wrapper's own target with a black
+	 * scene. None of the world routes or camera hooks see either.
+	 */
+	template <typename DrawFn>
+	static bool vats_draw(IDirect3DDevice9* dev, const char* mask_route, const char* overlay_route, DrawFn&& draw,
+		HRESULT& hr)
+	{
+		auto& ffp = shared::common::ffp_state::get();
+		if (game::vats_highlight::mask_bound())
+		{
+			game::frame_stats::note_route(mask_route);
+			const bool skinned = ffp.cur_decl_is_skinned();
+			fnv_disengage(dev);
+			remix_protocol::none(dev);
+			const bool query = game::force_raster_only(dev);
+			hr = (query || game::raster_only_active()) ? draw() : S_OK;
+			if (query) game::end_raster_only(dev);
+			// The bone state as after any pass of a skinned object.
+			if (skinned) game::skinned_pass_done();
+			game::vats_highlight::note_mask_draw();
+			return true;
+		}
+
+		// One classifier lookup per pixel shader change, not per draw (the
+		// classifier keeps every shader alive, so a pointer names one shader).
+		static IDirect3DPixelShader9* s_ps = nullptr;
+		static const shared::common::PsSlotMap* s_map = nullptr;
+		if (ffp.last_ps() != s_ps)
+		{
+			s_ps = ffp.last_ps();
+			s_map = shared::common::g_ps_classifier.classify(s_ps);
+		}
+		const auto* map = s_map;
+		if (!map || map->vats_scene_slot == shared::common::PsSlotMap::kNoSlot) return false;
+		if (!game::vats_highlight::begin_overlay(dev, map->vats_scene_slot, map->ps_hash)) return false;
+		game::frame_stats::note_route(overlay_route);
+		fnv_disengage(dev);
+		remix_protocol::none(dev);
+		hr = game::raster_only_active() ? draw() : S_OK;
+		game::vats_highlight::end_overlay(dev);
+		return true;
+	}
+
+	/*
 	 * A draw after the frame's UI boundary (game/ui_boundary.hpp): the 2D
 	 * interface, rasterised as the game draws it. The runtime's RTX injection
 	 * runs before the first one to the back buffer; until it has run, a
@@ -804,6 +856,15 @@ namespace comp
 		if (auto* d = diagnostics::get()) {
 			d->harvest_draw();
 			d->on_draw_primitive(ffp.draw_call_count(), PrimitiveType, StartVertex, PrimitiveCount);
+		}
+
+		// VATS: the target drawn into the highlight mask, and the highlight pass.
+		if (HRESULT vats_hr = S_OK; vats_draw(dev, "DP_PASS_VATS_MASK", "DP_PASS_VATS_OVERLAY",
+			[&]() { return dev->DrawPrimitive(PrimitiveType, StartVertex, PrimitiveCount); }, vats_hr))
+		{
+			ctx.restore_all(dev);
+			ctx.reset_context();
+			return vats_hr;
 		}
 
 		// The HUD and interface after the frame's UI boundary: rasterised as drawn.
@@ -992,6 +1053,16 @@ namespace comp
 		}
 
 		im->m_stats._drawcall_indexed_prim_incl_ignored.track_single();
+
+		// VATS: the target drawn into the highlight mask, and the highlight pass.
+		if (HRESULT vats_hr = S_OK; vats_draw(dev, "PASS_VATS_MASK", "PASS_VATS_OVERLAY", [&]() {
+			return dev->DrawIndexedPrimitive(PrimitiveType, BaseVertexIndex, MinVertexIndex, NumVertices, startIndex, primCount);
+		}, vats_hr))
+		{
+			ctx.restore_all(dev);
+			ctx.reset_context();
+			return vats_hr;
+		}
 
 		// The HUD and interface after the frame's UI boundary: rasterised as drawn.
 		if (game::ui_boundary::in_ui())

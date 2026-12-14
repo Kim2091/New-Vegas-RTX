@@ -145,6 +145,12 @@ namespace shared::common
 		// BaseMap's by its alpha: lerp(Base, Layer, Layer.a) (hair_tint_reg).
 		uint8_t hair_layer_slot = kNoSlot;
 
+		// The VATS overlay passes (ISIFVATSSCANBLEND: the target highlight,
+		// MaskColors + Colors + Pulse; ISIFVATSSCAN: the scan, Colors + Scanmask):
+		// the stage of Colors, the scene image the pass draws its overlay
+		// over (game/vats_highlight.hpp). kNoSlot for every other PS.
+		uint8_t vats_scene_slot = kNoSlot;
+
 		// NOLIGHTTEXVCPMA (flames): oC0.rgb = tex * COLOR * MaterialColor
 		// premultiplied by that product's alpha, oC0.a = 1, blended ONE / ONE.
 		// FFP gives the runtime the unmultiplied colour and the alpha apart;
@@ -269,6 +275,10 @@ namespace shared::common
 			bool has_light_pos = false;
 			bool has_fresnel = false;
 			bool has_attenuation_map = false;
+			uint8_t colors_slot = PsSlotMap::kNoSlot;
+			bool has_mask_colors = false;
+			bool has_pulse = false;
+			bool has_scanmask = false;
 
 			for (UINT i = 0; i < tdesc.Constants; i++) {
 				D3DXHANDLE h = table->GetConstant(nullptr, i);
@@ -293,6 +303,7 @@ namespace shared::common
 					else if (std::strcmp(n, "VarAmounts") == 0)      map.var_amounts_reg = reg;
 					else if (std::strcmp(n, "LightPos") == 0)        has_light_pos = true;
 					else if (std::strcmp(n, "FresnelRI") == 0)       has_fresnel = true;
+					else if (std::strcmp(n, "Pulse") == 0)           has_pulse = true;
 				}
 
 				if (cdesc.RegisterSet != D3DXRS_SAMPLER) continue;
@@ -340,6 +351,15 @@ namespace shared::common
 					else if (std::strcmp(cdesc.Name, "AttenuationMap") == 0) {
 						has_attenuation_map = true;
 					}
+					else if (std::strcmp(cdesc.Name, "Colors") == 0) {
+						colors_slot = static_cast<uint8_t>(slot);
+					}
+					else if (std::strcmp(cdesc.Name, "MaskColors") == 0) {
+						has_mask_colors = true;
+					}
+					else if (std::strcmp(cdesc.Name, "Scanmask") == 0) {
+						has_scanmask = true;
+					}
 				}
 
 				if (role == PsSlotRole::Other) continue;
@@ -374,6 +394,12 @@ namespace shared::common
 
 			map.is_water_surface = map.shallow_color_reg != PsSlotMap::kNoReg
 				&& map.deep_color_reg != PsSlotMap::kNoReg;
+
+			// ISIFSCANBLEND (the interface effect outside VATS) declares
+			// MaskColors and Colors too, but no Pulse.
+			if ((has_mask_colors && has_pulse) || has_scanmask) {
+				map.vats_scene_slot = colors_slot;
+			}
 			map.is_water_light_pass = !map.is_water_surface && has_light_pos && has_fresnel;
 
 			// Water's albedo is its NoiseMap, the only sampler in the family
