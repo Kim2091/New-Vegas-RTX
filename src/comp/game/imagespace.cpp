@@ -221,10 +221,9 @@ namespace comp::game::imagespace
 			std::string list;
 			for (int i = 0; i < r.nforms; i++)
 				list += std::format("{}{}", i ? " " : "", r.forms[i] ? std::format("{:08X}", r.forms[i]) : std::string("(no record)"));
-			shared::common::log("ScreenEffects", r.playing
+			shared::common::log_event("ScreenEffects", r.playing
 				? std::format("modifiers playing: {} [{}]", r.playing, list)
-				: std::string("modifiers playing: none (only the weather's)"),
-				shared::common::LOG_TYPE::LOG_TYPE_STATUS, false);
+				: std::string("modifiers playing: none (only the weather's)"));
 		}
 	}
 
@@ -373,13 +372,15 @@ namespace comp::game::imagespace
 		{
 			s_last_value_line = now;
 			s_value_lines++;
-			shared::common::log("ScreenEffects", std::format("t={} sat={:.3f} bright={:.3f} contrast={:.3f} pivot={:.3f} "
+			// LogValues is opt-in and spaced by this function, so the repeat
+			// limit must not cut it after a few lines.
+			shared::common::log_event("ScreenEffects", std::format("t={} sat={:.3f} bright={:.3f} contrast={:.3f} pivot={:.3f} "
 				"tint={:.3f} {:.3f} {:.3f} x{:.3f} fade={:.3f} {:.3f} {:.3f} x{:.3f} blur={:.3f} double={:.4f} hit={:.3f}x{:.3f} "
 				"radial={:.3f} {:.3f} {:.3f} {:.3f} {:.3f} at {:.3f} {:.3f} | look sat={:.3f} bright={:.3f} contrast={:.3f} "
 				"tint x{:.3f}", now, sat, bright, contrast, pivot, tint[0], tint[1], tint[2], tint[3], fade[0], fade[1],
 				fade[2], fade[3], r.blur, r.dbl, r.hit_blur, r.hit_blur_scale, r.radial[0], r.radial[1], r.radial[2],
 				r.radial[3], r.radial[4], r.centre[0], r.centre[1], s_look.cin[0], s_look.cin[1], s_look.cin[2],
-				s_look.tint[3]), shared::common::LOG_TYPE::LOG_TYPE_DEFAULT, false);
+				s_look.tint[3]), shared::common::LOG_TYPE::LOG_TYPE_DEFAULT);
 		}
 	}
 }
