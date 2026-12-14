@@ -38,6 +38,15 @@
 // as it is. The fallback camera is not sent in such a frame, so the injection
 // at Present finds no camera either.
 //
+// "Screen-sized target" leaves out one case: an orthographic draw into an
+// off-screen target that happens to have the screen's size. The interface's
+// own texture (FORenderedMenu: a terminal's screen, the Pip-Boy's) is 1280
+// wide, so it is screen-sized when the game runs 1280 wide (the Steam Deck's
+// 1280x800) or a high-resolution screen mod enlarges it to the screen. The
+// injection triggered at a tile draw into that texture left terminals blank;
+// those draws are rasterised inside the raster-only query (game.hpp) and the
+// trigger waits for the first draw that is not one of them.
+//
 // The test reads the geometry the engine is rendering (the render-pass
 // dispatcher hook, scene_graph::current_geometry) and walks its parents to a
 // menu scene node. In game, outside menu mode, the walk only runs when the

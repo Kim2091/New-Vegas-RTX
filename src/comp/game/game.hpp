@@ -142,7 +142,11 @@ namespace comp::game
 	// screen-sized off-screen target is drawn inside an occlusion query. The
 	// runtime rasterises a draw made while an occlusion query is active before
 	// its UI test, so such a draw never triggers the injection. begin returns
-	// true when it began the query; end then ends it.
+	// true when it began the query; end then ends it. raster_only_draw: the
+	// draw being made now is such a draw (and the query is available), so it
+	// is never the draw the wrapper triggers the injection at either
+	// (menu_scene::before_draw).
+	bool raster_only_draw();
 	bool begin_raster_only(IDirect3DDevice9* dev);
 	void end_raster_only(IDirect3DDevice9* dev);
 
