@@ -565,15 +565,6 @@ namespace comp::game::api_submit
 				game::uses_viewmodel_projection() ? 1 : 0, decision),
 				shared::common::LOG_TYPE::LOG_TYPE_DEFAULT, false);
 		}
-
-		// The bridge client has the skinning size fix (api_skinned.cpp: without
-		// it a skinned CreateMesh kills the game). Checked once.
-		bool bridge_skins()
-		{
-			static int s_ok = -1;
-			if (s_ok < 0) s_ok = bridge_client_has("Invalid skinning on surface") ? 1 : 0;
-			return s_ok == 1;
-		}
 	}
 
 	bool membrane_pass()
@@ -589,7 +580,7 @@ namespace comp::game::api_submit
 		PROFILE_ZONE_N("api::try_membrane");
 		if (!shared::common::config::get().remix_api.effect_membranes) return false;
 		g_c.passes++;
-		if (!bridge() || !bridge_skins()) return refuse(Reason::Inactive);
+		if (!bridge()) return refuse(Reason::Inactive);
 		if (api::pipboy_own_draw()) return refuse(Reason::PipBoy);
 
 		const auto& ffp = shared::common::ffp_state::get();

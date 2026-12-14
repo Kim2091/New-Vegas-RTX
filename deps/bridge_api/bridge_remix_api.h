@@ -28,6 +28,7 @@
 #define REMIX_ALLOW_X86
 #endif
 #include <remix/remix_c.h>
+#include "remix_pending.h"
 #if _WIN64 != 1
 #undef REMIX_ALLOW_X86
 #endif

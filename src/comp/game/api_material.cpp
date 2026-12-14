@@ -166,11 +166,11 @@ namespace comp::game::api::material
 		}
 
 		// rtx.fnvProtocol.apiGlowTint as last pushed, and when.
+		bool g_per_draw_pushed = false;
 		int g_glow_pushed = -1;            // -1 never, else 0 / 1
 		UINT g_glow_push_frame = 0;
 		constexpr UINT kGlowSettleFrames = 3;   // the runtime applies option layers at a frame boundary
 
-		int g_albedo_tint = -1;            // -1 not checked, 0 no, 1 yes
 
 		// IEEE half of a finite float (round to nearest; magnitudes below the
 		// smallest normal half become 0, above the largest become infinity).
@@ -770,22 +770,26 @@ namespace comp::game::api::material
 
 	bool albedo_tint_supported()
 	{
-		if (g_albedo_tint < 0)
-		{
-			static constexpr char kMarker[] = "Forwarding MaterialInfoOpaqueAlbedoTintEXT";
-			const bool ok = bridge_client_has(kMarker);
-			g_albedo_tint = ok ? 1 : 0;
-			shared::common::log("RemixApi", ok
-				? "materials: the bridge client forwards MaterialInfoOpaqueAlbedoTintEXT -- HDR tints ride on the material"
-				: "materials: the bridge client does NOT forward MaterialInfoOpaqueAlbedoTintEXT (older bridge) -- tints "
-				  "above 1 are clamped into the vertex colours",
-				ok ? shared::common::LOG_TYPE::LOG_TYPE_DEFAULT : shared::common::LOG_TYPE::LOG_TYPE_WARN, false);
-		}
-		return g_albedo_tint == 1;
+		static BridgeFeature s_feature{ REMIXAPI_FUNCTION_CREATE_MATERIAL,
+			REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_ALBEDO_TINT_EXT, 1,
+			"materials: the bridge forwards albedo tints -- HDR tints ride on the material",
+			"materials: the Remix bridge does not forward albedo tints -- tints above 1 are clamped into the vertex colours" };
+		return s_feature.supported();
 	}
 
 	void push_runtime_options()
 	{
+		// The wrapper's "keep this draw on the per-draw path" bit in the category
+		// render state (remix_protocol.hpp). All bits set to 0xFE is how the game
+		// clears the state, which would read as marked.
+		if (auto* rt = bridge(); rt && rt->SetConfigVariable && !g_per_draw_pushed)
+		{
+			g_per_draw_pushed = true;
+			rt->SetConfigVariable("rtx.d3d9v2.perDrawRenderStateUnmarkedValue", "0xFEFEFEFE");
+			rt->SetConfigVariable("rtx.d3d9v2.perDrawRenderStateBit", "31");
+			rt->SetConfigVariable("rtx.d3d9v2.perDrawRenderState", "42");
+		}
+
 		const int want = shared::common::config::get().remix_api.api_glow_tint ? 1 : 0;
 		if (want == g_glow_pushed) return;
 		auto* b = bridge();
@@ -877,8 +881,10 @@ namespace comp::game::api::material
 			if (!m.handle) return decline(Decline::Build);
 			return;
 		}
+		// Normal maps, FaceGen skin and hair layers travel in the layers struct.
+		const bool layers = terrain_layers_supported();
 		uint64_t normal = 0, glow = 0, height = 0;
-		if (md.normal)
+		if (md.normal && layers)
 		{
 			normal = take(md.normal, md.gloss_alpha ? textures::Flavor::NormalMapFormatAlpha : textures::Flavor::NormalMapNoGloss);
 			if (!normal) return decline(Decline::Texture);
@@ -902,7 +908,7 @@ namespace comp::game::api::material
 		// read (tex_pool.hpp). One that still can't be read leaves the BaseMap
 		// alone (a warning, once per reason). A failed upload retries.
 		uint64_t fg_offset = 0, fg_tint = 0;
-		bool facegen = md.facegen0 && md.facegen1;
+		bool facegen = layers && md.facegen0 && md.facegen1;
 		if (facegen)
 		{
 			bool unreadable = false;
@@ -932,7 +938,7 @@ namespace comp::game::api::material
 		// Hair (Desc::hair_layer): the LayerMap as layer 1, weighted by its alpha.
 		// Without it the BaseMap shows alone (dark where the colour is the layer's).
 		uint64_t hair_layer = 0, hair_weights = 0;
-		bool hair = md.hair_layer != nullptr && !facegen;
+		bool hair = layers && md.hair_layer != nullptr && !facegen;
 		if (hair)
 		{
 			if (hair_layer_textures(md.hair_layer, hair_layer, hair_weights, reject))

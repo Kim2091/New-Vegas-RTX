@@ -272,10 +272,9 @@ lens cannot be placed with confidence keeps the game's own scope.
   `AlignStrength` (0..1, default 1) blends from the weapon's ironsights pose
   to the eye point. `AimDebugLog=1` logs the alignment every frame for the
   first 2 s of each aim.
-- **Needs:** a runtime whose bridge client supports
-  `remixapi_CameraInfoLensEXT` with its accent, edge and night-tint fields
-  (the log says `[Scopes] the bridge client forwards CameraInfoLensEXT ...` or
-  `does NOT`),
+- **Needs:** a Remix runtime and bridge that draw lenses and take a fallback
+  camera (the log says `[Scopes] the runtime draws lenses ...` or
+  `this Remix runtime does not draw lenses`),
   the engine monitor plugin (EditorIDs are read from the plugin files in its
   load order) and `[RemixApi] FallbackCamera=1`, since the lens rides on that
   camera. The wrapper sets `rtx.lens.enable` on the first lens.

@@ -96,8 +96,8 @@ namespace shared::common
 			int evict_frames = 900;
 			// Frames an unreferenced uploaded texture is kept for reuse.
 			int texture_evict_frames = 1800;
-			// Hand game textures to Remix by reference (remixapi_ImportD3D9Texture,
-			// exported by the bridge) instead of reading their pixels and uploading
+			// Hand game textures to Remix by reference (ImportD3D9TextureVNext
+			// with IN_PLACE, Remix API 1.13) instead of reading their pixels and uploading
 			// them with CreateTexture. Per texture, anything the import can't take
 			// keeps the upload path (api_textures.cpp).
 			bool import_d3d9_textures = true;
@@ -583,7 +583,7 @@ namespace shared::common
 			// Aiming a scoped weapon with a lens raises it in its ironsights
 			// pose and the runtime draws the lens in the scope, without the 2D
 			// overlay, the hidden weapon, the scissor or the zoom. Needs a
-			// runtime whose bridge forwards remixapi_CameraInfoLensEXT; with
+			// runtime and bridge that read remixapi_CameraInfoLensEXT; with
 			// another runtime, or off, scopes are the game's own.
 			bool path_traced = true;
 			// FitLens: the lens is placed from the weapon's loaded mesh; a lens

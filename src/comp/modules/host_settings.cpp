@@ -559,7 +559,7 @@ namespace comp::host_settings
 				"View rule: frames in view and not drawn before a far-LOD / distant-water block hides. Off screen "
 				"the last verdict is held.");
 			add_bool(R, "RemixApi", "ImportD3D9Textures", "Import D3D9 textures", L, &r.import_d3d9_textures, true,
-				"Hand game textures to Remix by reference (bridge remixapi_ImportD3D9Texture) instead of "
+				"Hand game textures to Remix by reference (the Remix API's D3D9 texture import) instead of "
 				"uploading their pixels. Affects textures built after the change only: already-built textures keep "
 				"the path they used until they are evicted, or until Rebuild API meshes and textures.");
 			add_int(R, "RemixApi", "TerrainWeightRes", "Terrain weight texture size", B, &r.terrain_weight_res,

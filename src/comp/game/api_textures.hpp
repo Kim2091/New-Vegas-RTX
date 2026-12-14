@@ -23,12 +23,14 @@
 //     address is recycled for a different image is re-uploaded, not aliased.
 //
 // [RemixApi] ImportD3D9Textures=1: a MANAGED DXT1-5 / A8R8G8B8 / X8R8G8B8
-// game texture is handed to Remix by reference instead (the bridge's
-// remixapi_ImportD3D9Texture: Remix samples the texture the game created on
-// the bridge server's device). Only the uploaded top level is read, for the
+// game texture is handed to Remix by reference instead (ImportD3D9TextureVNext
+// with IN_PLACE: Remix samples the texture the game created on the bridge
+// server's device). Only the uploaded top level is read, for the
 // hash, which is the one the upload would get; nothing crosses the bridge but
 // a handle, and the upload budget doesn't apply. An import is cached, shared
-// and evicted exactly like an upload. Whatever the import refuses uploads.
+// and evicted exactly like an upload. Whatever the client side of the import
+// refuses uploads; the bridge does not wait for the runtime's answer, so a
+// texture only the runtime refuses is named in the bridge server's log.
 // An imported DXT1 colour texture keeps its 1-bit alpha; an uploaded one goes
 // as BC1_RGB, the only BC1 format of the API, which reads alpha as 1.
 // Static content only: an imported texture the game rewrites in place would
@@ -152,11 +154,11 @@ namespace comp::game::api::textures
 	// pointer entries.
 	void on_present();
 
-	// Formats remixapi_ImportD3D9Texture takes (DXT1-5, A8R8G8B8, X8R8G8B8).
+	// Formats the D3D9 texture import takes (DXT1-5, A8R8G8B8, X8R8G8B8).
 	bool importable(D3DFORMAT format);
 
-	// Asks the bridge once whether the runtime imports D3D9 textures, whatever
-	// ImportD3D9Textures says (render thread; one round trip).
+	// Decides once whether the D3D9 texture import is there (the interface slot
+	// of Remix API 1.13), whatever ImportD3D9Textures says. No round trip.
 	void resolve_import();
 
 	// True once resolve_import() found the import working. Any thread.

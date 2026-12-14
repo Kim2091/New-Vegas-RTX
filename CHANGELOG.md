@@ -4,6 +4,13 @@ Changes since 1.3.0. Each entry says what changed and why, and names its commits
 
 ## 1.4.0 (in development)
 
+### Built for the Remix Plus runtime (Remix API 1.13)
+The wrapper is now built against the Remix API header of Remix Plus `dev` instead of the old New Vegas runtime fork, which is retired once everything it had is on Remix Plus. What changes for players and mod authors:
+- Bridge features are no longer found by searching the bridge DLL for log text. The wrapper asks the runtime which extensions it reads (`QueryStructSupport`) and logs one line per feature, on or off. Features the runtime does not have yet stay off with a warning instead of failing: blended landscape layers and normal maps on API surfaces, shape updates of live meshes, the fallback camera, and path-traced scopes.
+- Game textures handed to Remix by reference now use the API's D3D9 texture import (`ImportD3D9TextureVNext` with in-place sampling). `rtx.hostImport.enableD3D9TextureImport` is no longer needed. A texture Remix cannot sample in place is copied on the graphics card instead of being refused.
+- The wrapper sets the runtime's per-draw options (`rtx.d3d9v2.perDrawRenderState*`) at start-up, so draws it keeps on the per-draw path stay there.
+- Skinned actors no longer need a bridge check: every Remix API 1.13 bridge sizes the skinning arrays correctly. Older bridges are not supported.
+
 ### Glow maps on statics: the material's emissive multiplier
 Statics drawn through the scene graph now get the brightness the game gives their glow map: with HDR on, the engine multiplies a material's emissive colour by its emissive multiplier and an image-space value (0xC03180) before the lighting shader sees it. The static route read the plain colour, so the same lamp could glow dimmer as a static than through the draw route, which reads the shader's value. 8,151 vanilla glow placements have a multiplier other than 1 (most at 10). Both routes now clamp the product to 1, as before.
 

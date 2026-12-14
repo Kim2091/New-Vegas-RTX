@@ -532,8 +532,10 @@ namespace comp::game::api_submit
 			// the terrain extension unless OpaqueEXT is in the chain too.
 			remixapi_MaterialInfoOpaqueEXT op;
 			init_opaque_ext(op, cfg.terrain_roughness);
-			op.pNext = &terr;
-			if (e.height_layers)
+			// Without it the quad shows layer 0 (mi.albedoTexture below).
+			const bool blended = terrain_layers_supported();
+			if (blended) op.pNext = &terr;
+			if (blended && e.height_layers)
 			{
 				// The depth of the blended layer heights (OpaqueEXT.heightTexture
 				// stays empty: the runtime takes the layers' maps).
@@ -1099,7 +1101,7 @@ namespace comp::game::api_submit
 			// The game's far-LOD detail: the block's normal map (with every
 			// vertex normal straight up, see lod_normal_map) and the noise tint.
 			uint64_t normal = 0, tint = 0;
-			if (cfg.far_lod_detail)
+			if (cfg.far_lod_detail && terrain_layers_supported())
 			{
 				const char* nrej = nullptr;
 				if (normal_tex) normal = lod_normal_map(normal_tex, verts, nrej);

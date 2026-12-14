@@ -90,7 +90,7 @@
 //
 // Active: the hooks are installed (at startup, with PathTraced=1), the
 // setting is on, [RemixApi] FallbackCamera is on (the lens rides on that
-// camera) and the bridge client forwards the extension. A change applies at
+// camera) and the runtime and bridge read the lens extension. A change applies at
 // the next aim; a scope model already attached or not follows at the next
 // equip.
 namespace comp::game::scopes

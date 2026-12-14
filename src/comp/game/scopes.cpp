@@ -20,16 +20,6 @@ namespace comp::game::scopes
 {
 	namespace
 	{
-		// The message a bridge client that forwards remixapi_CameraInfoLensEXT
-		// with its accent, edge and night-tint fields carries in its read-only
-		// data. The image is searched, not the log, so a message written only
-		// at first use is found before the first lens is sent.
-		constexpr const char* kLensMarker = "Forwarding CameraInfoLensEXT";
-		constexpr const char* kLensMarkerFields = "(markings)";
-		constexpr const char* kLensMarkerTexture = "(reticle texture)";
-		constexpr const char* kLensMarkerMarkingColor = "(marking color)";
-		constexpr const char* kLensMarkerGlass = "(parallax, glass)";
-
 		// The lens's id: one lens, always the player's scope.
 		constexpr uint64_t kLensId = 0x4E56534350453031ull;   // "NVSCPE01"
 
@@ -131,9 +121,6 @@ namespace comp::game::scopes
 
 		bool g_hooked = false;
 		int g_supported = -1;           // -1 not decided yet
-		bool g_texture_supported = false; // the bridge forwards referenceMagnification and reticleTexture
-		bool g_marking_color_supported = false; // the bridge forwards markingColor, markingRadiance, markingOpacity
-		bool g_glass_supported = false; // the bridge forwards parallaxDistance, glareStrength, dirtStrength
 		bool g_pushed_enable = false;
 		uint32_t g_logged_form = 0;
 		uint8_t g_logged_mods = 0xFF;
@@ -294,29 +281,20 @@ namespace comp::game::scopes
 			shared::common::log("Scopes", msg, type, notice);
 		}
 
-		// The bridge client forwards the lens. Decided once the client and the
-		// Remix API are up.
+		// The bridge and the runtime read the lens. Decided once the Remix API is
+		// up. The lens travels on the fallback camera, so it needs that too.
 		bool supported()
 		{
 			if (g_supported >= 0) return g_supported == 1;
-			if (!shared::globals::d3d9_chain_module || !shared::common::remix_api::is_initialized()) return false;
-			const bool found = api::bridge_client_has_line(kLensMarker, kLensMarkerFields);
-			const bool ok = found && shared::common::remix_api::get().m_bridge.SetupCamera;
+			if (!shared::common::remix_api::is_initialized()) return false;
+			const bool ok = api::struct_revision(REMIXAPI_FUNCTION_SETUP_CAMERA, REMIXAPI_STRUCT_TYPE_CAMERA_INFO_LENS_EXT) != 0 &&
+				api::fallback_camera_supported() && shared::common::remix_api::get().m_bridge.SetupCamera;
 			g_supported = ok ? 1 : 0;
-			g_texture_supported = ok && api::bridge_client_has_line(kLensMarker, kLensMarkerTexture);
-			g_marking_color_supported = ok && api::bridge_client_has_line(kLensMarker, kLensMarkerMarkingColor);
-			g_glass_supported = ok && api::bridge_client_has_line(kLensMarker, kLensMarkerGlass);
-			if (ok)
-				log(g_texture_supported
-					? "the bridge client forwards reticle textures and first-focal-plane reticles"
-					: "the bridge client does not forward reticle textures (older runtime): entries keep their drawn "
-					  "reticle in the second focal plane");
 			log(ok
-				? std::format("the bridge client forwards CameraInfoLensEXT with its markings field -- scoped weapons "
-					"aim through a path-traced lens ({}; lens files in {})", cfg().fit_lens ? "placed from the weapon's "
-					"mesh" : "lens files' geometry only", session_files::utf8(data::folder()))
-				: "the bridge client does NOT forward CameraInfoLensEXT with its markings field (older runtime) -- "
-				  "scopes are the game's own",
+				? std::format("the runtime draws lenses -- scoped weapons aim through a path-traced lens ({}; lens files in {})",
+					cfg().fit_lens ? "placed from the weapon's mesh" : "lens files' geometry only",
+					session_files::utf8(data::folder()))
+				: "this Remix runtime does not draw lenses -- scopes are the game's own",
 				ok ? shared::common::LOG_TYPE::LOG_TYPE_STATUS : shared::common::LOG_TYPE::LOG_TYPE_WARN, false);
 			return ok;
 		}
@@ -2951,7 +2929,7 @@ namespace comp::game::scopes
 			"not zoom the lens");
 		log(std::format("hooks installed (scope attach @0x{:X}, scoped state @0x{:X}, ironsights anims @0x{:X}, "
 			"SetAiming @0x{:X} / @0x{:X}, UpdateFOV @0x{:X}, HUD reticle @0x{:X}, scope night vision @0x{:X}, input "
-			"poll @0x{:X}); active once the bridge forwards CameraInfoLensEXT", a.scope_model_attach.addr,
+			"poll @0x{:X}); active once the runtime draws lenses", a.scope_model_attach.addr,
 			a.scope_set_visible.addr, a.weap_use_1st_is_anims.addr, a.aim_cull_model_call.addr,
 			a.aim_scope_mod_call.addr, a.fov_zoom_aiming_call.addr, a.hud_sighting_call.addr,
 			a.nv_scope_flag_call.addr, a.input_poll.addr),
@@ -3266,43 +3244,34 @@ namespace comp::game::scopes
 		// while locked.
 		lo.markings = static_cast<uint32_t>(l.markings & 1) |
 			(locked ? static_cast<uint32_t>(l.markings & 2) | (cfg().rangefinder_all ? 2u : 0u) : 0u);
-		if (g_texture_supported)
+		// First focal plane: the reticle keeps its size at the default
+		// magnification and grows with the zoom from there.
+		if (l.reticle_plane == 1)
 		{
-			// First focal plane: the reticle keeps its size at the default
-			// magnification and grows with the zoom from there.
-			if (l.reticle_plane == 1)
-			{
-				lo.lensFlags |= REMIXAPI_CAMERA_LENS_FLAG_FIRST_FOCAL_PLANE;
-				lo.referenceMagnification = magnification;
-			}
-			if (const wchar_t* tex = reticle_texture_path(l.reticle_texture))
-			{
-				lo.reticle = REMIXAPI_CAMERA_LENS_RETICLE_TEXTURE;
-				lo.reticleTexture = tex;
-			}
+			lo.lensFlags |= REMIXAPI_CAMERA_LENS_FLAG_FIRST_FOCAL_PLANE;
+			lo.referenceMagnification = magnification;
 		}
-		if (g_marking_color_supported)
+		if (const wchar_t* tex = reticle_texture_path(l.reticle_texture))
 		{
-			// Markings take the entry's color, else [Scopes] MarkingColor.
-			const float* mc = l.marking_color_set ? l.marking_color : cfg().marking_color;
-			lo.markingColor = { mc[0], mc[1], mc[2] };
-			lo.markingRadiance = l.marking_color_set ? l.marking_radiance : cfg().marking_radiance;
-			lo.markingOpacity = std::clamp(l.marking_opacity, 0.0f, 1.0f);
+			lo.reticle = REMIXAPI_CAMERA_LENS_RETICLE_TEXTURE;
+			lo.reticleTexture = tex;
 		}
-		if (g_glass_supported)
-		{
-			// Parallax: the entry's distance, else 100 m on telescopic scopes
-			// and none on reflex sights; meters to render units.
-			const double meters = l.parallax_m >= 0.0f ? l.parallax_m : (l.kind == 0 ? kParallaxDefaultM : 0.0);
-			lo.parallaxDistance = cfg().parallax ? static_cast<float>(meters * 100.0 * s / kCmPerUnit) : 0.0f;
-			lo.glareStrength = cfg().glass_effects ? std::clamp(l.glare >= 0.0f ? l.glare : cfg().glare_strength, 0.0f,
-				1.0f) : 0.0f;
-			lo.dirtStrength = cfg().glass_effects ? std::clamp(l.dirt >= 0.0f ? l.dirt : cfg().dirt_strength, 0.0f, 1.0f)
-				: 0.0f;
-			// Grain = off: no film grain on the lens (runtimes without the
-			// bit ignore it).
-			if (!l.grain) lo.lensFlags |= REMIXAPI_CAMERA_LENS_FLAG_NO_GRAIN;
-		}
+		// Markings take the entry's color, else [Scopes] MarkingColor.
+		const float* mc = l.marking_color_set ? l.marking_color : cfg().marking_color;
+		lo.markingColor = { mc[0], mc[1], mc[2] };
+		lo.markingRadiance = l.marking_color_set ? l.marking_radiance : cfg().marking_radiance;
+		lo.markingOpacity = std::clamp(l.marking_opacity, 0.0f, 1.0f);
+		// Parallax: the entry's distance, else 100 m on telescopic scopes
+		// and none on reflex sights; meters to render units.
+		const double meters = l.parallax_m >= 0.0f ? l.parallax_m : (l.kind == 0 ? kParallaxDefaultM : 0.0);
+		lo.parallaxDistance = cfg().parallax ? static_cast<float>(meters * 100.0 * s / kCmPerUnit) : 0.0f;
+		lo.glareStrength = cfg().glass_effects ? std::clamp(l.glare >= 0.0f ? l.glare : cfg().glare_strength, 0.0f,
+			1.0f) : 0.0f;
+		lo.dirtStrength = cfg().glass_effects ? std::clamp(l.dirt >= 0.0f ? l.dirt : cfg().dirt_strength, 0.0f, 1.0f)
+			: 0.0f;
+		// Grain = off: no film grain on the lens (runtimes without the
+		// bit ignore it).
+		if (!l.grain) lo.lensFlags |= REMIXAPI_CAMERA_LENS_FLAG_NO_GRAIN;
 
 		auto& bridge = shared::common::remix_api::get().m_bridge;
 		if (!g_pushed_enable && bridge.SetConfigVariable)

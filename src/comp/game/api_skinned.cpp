@@ -27,10 +27,6 @@
  * lighting-only passes are already dropped there: NPC and creature bodies,
  * armour, the first-person arms, and the skinned part of FaceGen heads) and
  * pass every check below.
- *   * bridge  the bridge client has the skinning size fix: without it a
- *             skinned CreateMesh reads ~64 x V^2 bytes past the caller's
- *             arrays and kills the game, so the client module is searched
- *             once for the validation message the fix carries.
  *   * bones   the object's palette was captured (game::bone_rows /
  *             num_bones, by on_set_vs_const_f) and covers every palette slot
  *             the mesh uses.
@@ -201,7 +197,6 @@ namespace comp::game::api_submit
 
 		enum class Reason : uint8_t
 		{
-			Bridge,      // the bridge lacks the skinning size fix
 			Inactive,    // API not initialised, or buffer tracking unavailable
 			NoBones,     // no palette captured for this object
 			Shader,
@@ -224,7 +219,7 @@ namespace comp::game::api_submit
 		};
 
 		constexpr const char* kReasonNames[] = {
-			"bridge", "inactive", "nobones", "shader", "layout", "blend", "alphafunc", "colorwrite", "streamed",
+			"inactive", "nobones", "shader", "layout", "blend", "alphafunc", "colorwrite", "streamed",
 			"rtxconf", "texture", "budget", "build", "retry", "palette", "bones", "submit", "stealthhair", "stealthinner",
 		};
 		static_assert(std::size(kReasonNames) == static_cast<size_t>(Reason::Count));
@@ -337,33 +332,6 @@ namespace comp::game::api_submit
 
 		// The reason of the last refusal of evaluate().
 		Reason g_last_reason = Reason::Inactive;
-
-		// ---- Bridge capability -------------------------------------------------------
-
-		// -1 not checked yet, 0 the client lacks the fix, 1 present.
-		int g_bridge_fix = -1;
-
-		// A bridge client with the skinning size fix sizes the skinning arrays
-		// by their totals; one without it reads ~64 x V^2 bytes past them (an
-		// access violation in FalloutNV.exe on the first skinned CreateMesh).
-		// The fix carries a CreateMesh validation message, so its text in the
-		// client image identifies a client that has it. Checked once.
-		bool bridge_has_skinning_fix()
-		{
-			if (g_bridge_fix < 0)
-			{
-				static constexpr char kMarker[] = "Invalid skinning on surface";
-				const bool ok = bridge_client_has(kMarker);
-				g_bridge_fix = ok ? 1 : 0;
-				shared::common::log("RemixApi", ok
-					? "skinned: the bridge client has the skinning size fix -- skinned meshes go through the API"
-					: "skinned: the bridge client LACKS the skinning size fix: a skinned "
-					  "CreateMesh would crash the game, so skinned actors are not drawn -- deploy the rebuilt bridge "
-					  "(client AND server)",
-					ok ? shared::common::LOG_TYPE::LOG_TYPE_GREEN : shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
-			}
-			return g_bridge_fix == 1;
-		}
 
 		// ---- Small helpers -------------------------------------------------------
 
@@ -834,7 +802,6 @@ namespace comp::game::api_submit
 			blend = false;
 
 			if (!bridge()) return refused(Reason::Inactive);
-			if (!bridge_has_skinning_fix()) return refused(Reason::Bridge);
 
 			const int nb = game::num_bones;
 			if (nb <= 0 || nb > MAX_FFP_BONES) return refused(Reason::NoBones);
@@ -1361,12 +1328,12 @@ namespace comp::game::api_submit
 		return std::format("skinned: instances={} suppressed={} folded={} extraSkipped={} "
 			"(predicted {}) mixed={} (total {}) orphaned={} meshes={} materials={} built={}+{}mat "
 			"bones/instance max={} avg={:.1f} posesHeld={} firstPerson={} heads={} (refused {}, morph refreshes {}) blended={} "
-			"opaqueBlendDropped={} strands={} refused={}{} evicted={} failed={} bridgeFix={}",
+			"opaqueBlendDropped={} strands={} refused={}{} evicted={} failed={}",
 			c.instances_last, c.suppressed_last, c.folded_last, c.extra_skipped_last,
 			c.predicted_last, c.mixed_last, c.mixed_total, c.orphaned_last, s.live, g_materials.size(), c.meshes_built_last,
 			c.materials_built_last, c.bones_max_last, bones_avg, c.held_last, c.first_person_last, c.heads_last,
 			c.heads_refused_last, c.heads_refreshed_last, c.blended_last, c.opaque_blend_last, c.strands_last, total,
 			reasons.empty() ? std::string() : std::format(" ({})", reasons),
-			s.evicted, s.failed, g_bridge_fix < 0 ? "unchecked" : g_bridge_fix ? "yes" : "NO");
+			s.evicted, s.failed);
 	}
 }

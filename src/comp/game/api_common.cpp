@@ -800,63 +800,55 @@ namespace comp::game::api
 		return s;
 	}
 
-	namespace
+	uint32_t struct_revision(uint32_t function, remixapi_StructType type)
 	{
-		// Searches the readable, non-executable sections of a loaded module
-		// for `needle`. No C++ objects here: __try can't share a frame with
-		// unwinding.
-		// The C string that starts at p[k], within len bytes, contains `also`.
-		bool line_contains(const uint8_t* p, size_t k, size_t len, const char* also)
-		{
-			if (!also) return true;
-			const size_t m = std::strlen(also);
-			size_t end = k;
-			while (end < len && p[end]) end++;
-			for (size_t i = k; i + m <= end; i++)
-				if (std::memcmp(p + i, also, m) == 0) return true;
-			return false;
-		}
-
-		bool module_has_bytes_unguarded(const uint8_t* base, const char* needle, size_t n, const char* also)
-		{
-			const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-			if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
-			const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
-			if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
-			const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
-			for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++, sec++)
-			{
-				if (!(sec->Characteristics & IMAGE_SCN_MEM_READ)) continue;
-				if (sec->Characteristics & (IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_DISCARDABLE)) continue;
-				const uint8_t* p = base + sec->VirtualAddress;
-				const size_t len = sec->Misc.VirtualSize;
-				if (len < n) continue;
-				for (size_t k = 0; k + n <= len; k++)
-					if (p[k] == static_cast<uint8_t>(needle[0]) && std::memcmp(p + k, needle, n) == 0 &&
-						line_contains(p, k, len, also))
-						return true;
-			}
-			return false;
-		}
-
-		bool module_has_bytes(const uint8_t* base, const char* needle, size_t n, const char* also = nullptr)
-		{
-			__try { return module_has_bytes_unguarded(base, needle, n, also); }
-			__except (EXCEPTION_EXECUTE_HANDLER) { return false; }
-		}
-
+		if (!shared::common::remix_api::is_initialized()) return 0;
+		const auto query = shared::common::remix_api::get().m_bridge.QueryStructSupport;
+		uint32_t revision = 0;
+		if (!query || query(function, type, &revision) != REMIXAPI_ERROR_CODE_SUCCESS) return 0;
+		return revision;
 	}
 
-	bool bridge_client_has(const char* marker)
+	bool BridgeFeature::supported()
 	{
-		const auto* base = reinterpret_cast<const uint8_t*>(shared::globals::d3d9_chain_module);
-		return base && marker && marker[0] && module_has_bytes(base, marker, std::strlen(marker));
+		if (m_state < 0)
+		{
+			if (!shared::common::remix_api::is_initialized()) return false;
+			const bool ok = struct_revision(m_function, m_type) >= m_revision;
+			m_state = ok ? 1 : 0;
+			shared::common::log("RemixApi", ok ? m_on : m_off,
+				ok ? shared::common::LOG_TYPE::LOG_TYPE_DEFAULT : shared::common::LOG_TYPE::LOG_TYPE_WARN, false);
+		}
+		return m_state == 1;
 	}
 
-	bool bridge_client_has_line(const char* prefix, const char* also)
+	bool terrain_layers_supported()
 	{
-		const auto* base = reinterpret_cast<const uint8_t*>(shared::globals::d3d9_chain_module);
-		return base && prefix && prefix[0] && module_has_bytes(base, prefix, std::strlen(prefix), also);
+		static BridgeFeature s_feature{ REMIXAPI_FUNCTION_CREATE_MATERIAL,
+			REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TERRAIN_LAYERS_EXT, 1,
+			"materials: the runtime reads terrain layers -- landscape blends its layers and API materials have normal maps",
+			"materials: this Remix runtime does not read terrain layers -- landscape shows one texture per square, and "
+			"surfaces sent through the API have no normal maps" };
+		return s_feature.supported();
+	}
+
+	bool mesh_refresh_supported()
+	{
+		static BridgeFeature s_feature{ REMIXAPI_FUNCTION_CREATE_MESH, REMIXAPI_STRUCT_TYPE_MESH_INFO_REFRESH_GEOMETRY_EXT, 1,
+			"meshes: the bridge forwards shape updates of live meshes",
+			"meshes: the Remix bridge does not forward shape updates of live meshes -- faces, particles, sparks and effect "
+			"surfaces keep the shape they were first drawn with" };
+		return s_feature.supported();
+	}
+
+	bool fallback_camera_supported()
+	{
+		// Revision 1 of the struct has no FALLBACK flag.
+		static BridgeFeature s_feature{ REMIXAPI_FUNCTION_SETUP_CAMERA, REMIXAPI_STRUCT_TYPE_CAMERA_INFO_FRAME_EVENTS_EXT, 2,
+			"FallbackCamera: the runtime takes a fallback camera",
+			"FallbackCamera: this Remix runtime does not take a fallback camera -- none is sent, so a frame whose world "
+			"went through the API alone may not be ray traced, and path-traced scopes stay off" };
+		return s_feature.supported();
 	}
 
 	// The geometry being rendered hangs under the player's first-person node,
@@ -966,6 +958,7 @@ namespace comp::game::api
 		g_particles.end_frame();
 		// rtx.fnvProtocol.apiGlowTint follows [RemixApi] ApiGlowTint.
 		material::push_runtime_options();
+		mesh_refresh_supported();   // logs the answer once
 
 		const int interval = shared::common::config::get().remix_api.stats_interval_frames;
 		if (interval <= 0) return;

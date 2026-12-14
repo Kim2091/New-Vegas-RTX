@@ -27,7 +27,6 @@ namespace comp::game::api::asset_keys
 			return XXH3_64bits_withSeed(&index_type, sizeof(index_type), h);
 		}
 
-		int g_forwarded = -1;
 
 		// rtx-remix\mods\ConvertedMods\shared_mesh_keys.txt: the names by geometry
 		// and diffuse, the pairs named by colours too, and those names.
@@ -159,18 +158,11 @@ namespace comp::game::api::asset_keys
 
 	bool forwarded()
 	{
-		if (g_forwarded < 0)
-		{
-			static constexpr char kMarker[] = "Forwarding AssetKeyEXT";
-			const bool ok = bridge_client_has(kMarker);
-			g_forwarded = ok ? 1 : 0;
-			shared::common::log("RemixApi", ok
-				? "meshes: the bridge client forwards AssetKeyEXT -- mods and captures name API meshes by their geometry"
-				: "meshes: the bridge client does NOT forward AssetKeyEXT (older bridge) -- API meshes have no stable "
-				  "asset key, so mesh replacements and captures cannot name them",
-				ok ? shared::common::LOG_TYPE::LOG_TYPE_DEFAULT : shared::common::LOG_TYPE::LOG_TYPE_WARN, false);
-		}
-		return g_forwarded == 1;
+		static BridgeFeature s_feature{ REMIXAPI_FUNCTION_CREATE_MESH, REMIXAPI_STRUCT_TYPE_ASSET_KEY_EXT, 1,
+			"meshes: the bridge forwards asset keys -- mods and captures name API meshes by their geometry",
+			"meshes: the Remix bridge does not forward asset keys for meshes -- API meshes have no stable asset key, so mesh "
+			"replacements and captures cannot name them" };
+		return s_feature.supported();
 	}
 
 	void chain(remixapi_MeshInfo& mi, remixapi_AssetKeyEXT& ext, uint64_t key)
