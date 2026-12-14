@@ -21,6 +21,7 @@
 !build_plugin.bat
 !build_test.bat
 !build-linux.sh
+!tests/run-linux.sh
 !*.ini
 !*.conf
 !.gitignore

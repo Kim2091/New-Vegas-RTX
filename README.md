@@ -486,7 +486,8 @@ commit: the wrapper compares the plugin's build with its own.
 
 The wrapper is C++ (`/std:c++latest`) with the static CRT. It links MinHook,
 Dear ImGui and miniz from `deps\` and D3DX9 from the DirectX SDK. `tests\`
-holds small standalone tests, each with its own `build_test.bat`.
+holds small standalone tests, each with its own `build_test.bat`. On Linux,
+`tests/run-linux.sh` builds them all with clang-cl and runs them under Wine.
 
 ## Project layout
 
