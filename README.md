@@ -443,6 +443,11 @@ brightness on the path tracer with per-plugin rule files (`[Lights] Tuning`,
 back to the plain lights). See
 [Light and emissive tuning](docs/light-tuning.md).
 
+The game's screen effects (fades, hit blur and double vision, scope and chem
+tints, explosion blur) are redrawn on the path-traced picture by the "New
+Vegas Screen Effects" effect in `remix-shaders`. They are on by default
+(`[ScreenEffects]`). See [Screen effects from the game](docs/screen-effects.md).
+
 ## Making Remix mods
 
 To package a Remix mod so that players can sort it in Mod Organizer 2 or Vortex, see
