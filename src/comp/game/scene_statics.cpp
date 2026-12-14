@@ -13,6 +13,7 @@
 #include "nvse_link.hpp"
 
 #include "shared/common/config.hpp"
+#include "shared/fnv_exe.hpp"
 #include "shared/common/ffp_state.hpp"
 #include "shared/common/ps_reflect.hpp"
 #include "shared/common/vs_reflect.hpp"
@@ -2413,6 +2414,39 @@ namespace comp::game::scene_statics
 		// gloss without a material.
 		constexpr uint32_t kMatEmissive = 0x28, kMatEmitOverride = 0x34;
 		constexpr float kNoMaterialGloss = 30.0f;
+		// The EmittanceColor the engine hands the lighting shaders (0xC03180):
+		// the emissive colour above, and with HDR on (the byte at 0x11F941E)
+		// times the material's emissive mult (+0x40) and times a float of the
+		// image space (*(*(*(*0x11F91AC + 8) + 4) + 0x6C) + 0xC). The draw
+		// route reads the shader constant, which holds that product; the static
+		// route reads the material, so it multiplies the same way. Both clamp
+		// to 1 (8-bit levels).
+		constexpr uint32_t kMatEmissiveMult = 0x40;
+		constexpr uintptr_t kHdrOnFlag = 0x011F941E, kImageSpaceRoot = 0x011F91AC;
+
+		float emittance_mult(uintptr_t mp)
+		{
+			if (!fnv_exe::known()) return 1.0f;
+			uint8_t hdr = 0;
+			if (!sg::read_u8(kHdrOnFlag, hdr) || !hdr) return 1.0f;
+			float mult = 1.0f, is = 1.0f;
+			if (!sg::read_f32(mp + kMatEmissiveMult, mult) || !std::isfinite(mult) || mult < 0.0f) mult = 1.0f;
+			uint32_t p = 0;
+			const bool is_ok = sg::read_u32(kImageSpaceRoot, p) && p && sg::read_u32(p + 8, p) && p &&
+				sg::read_u32(p + 4, p) && p && sg::read_u32(p + 0x6C, p) && p && sg::read_f32(p + 0xC, is) &&
+				std::isfinite(is) && is >= 0.0f;
+			if (!is_ok) is = 1.0f;
+			static bool s_logged = false;
+			if (!s_logged)
+			{
+				s_logged = true;
+				shared::common::log("SceneStatics", std::format("static glow: HDR on, EmittanceColor x the material's "
+					"emissive mult (first: {:g}) x the image space's value ({}) as the engine's 0xC03180", mult,
+					is_ok ? std::format("{:g}", is) : std::string("not readable, 1")),
+					shared::common::LOG_TYPE::LOG_TYPE_STATUS);
+			}
+			return mult * is;
+		}
 
 		void take_members()
 		{
@@ -2555,6 +2589,8 @@ namespace comp::game::scene_statics
 				uint32_t ext = 0;
 				if (!(sg::read_u32(mp + kMatEmitOverride, ext) && ext && sg::read_block(ext, e, sizeof(e))))
 					sg::read_block(mp + kMatEmissive, e, sizeof(e));
+				const float em = emittance_mult(mp);
+				for (float& x : e) x *= em;
 				const uint8_t c[3] = { unorm8(e[0]), unorm8(e[1]), unorm8(e[2]) };
 				if (c[0] < 254 || c[1] < 254 || c[2] < 254)
 				{
