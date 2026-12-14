@@ -8,13 +8,6 @@
 
 #include <remix/remix_c.h>
 
-// SetupCamera: this camera counts only for a frame whose draws give the runtime no main camera of their own. Supported
-// when the runtime reports revision 2 or later of remixapi_CameraInfoFrameEventsEXT. An older runtime
-// would take the camera as a real one.
-#ifndef REMIXAPI_CAMERA_FRAME_EVENT_FALLBACK
-#define REMIXAPI_CAMERA_FRAME_EVENT_FALLBACK 0x10u
-#endif
-
 // A material of up to 8 blended layers, with RGB tangent-space normal maps. Chained behind remixapi_MaterialInfoOpaqueEXT.
 #ifndef REMIXAPI_TERRAIN_MAX_LAYERS
 #define REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TERRAIN_LAYERS_EXT static_cast<remixapi_StructType>(0x4E560106)
