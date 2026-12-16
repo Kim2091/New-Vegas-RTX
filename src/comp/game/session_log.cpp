@@ -278,7 +278,17 @@ namespace comp::game::session_log
 					put(" 0x%08IX %.0f MiB (%.0f committed)", al.base, static_cast<double>(al.size) / kMiB, static_cast<double>(al.committed) / kMiB);
 		}
 
-		__declspec(noinline) void write_crash_block(EXCEPTION_POINTERS* ep, const char* crash_file)
+		// True once ExitProcess has started unloading the DLLs: the game is
+		// quitting and only the DLLs' exit code still runs.
+		bool process_exiting()
+		{
+			using ShutdownFn = BOOLEAN(NTAPI*)();
+			static const auto fn = reinterpret_cast<ShutdownFn>(
+				GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlDllShutdownInProgress"));
+			return fn && fn();
+		}
+
+		__declspec(noinline) void write_crash_block(EXCEPTION_POINTERS* ep, const char* crash_file, bool exiting)
 		{
 			const EXCEPTION_RECORD* er = ep->ExceptionRecord;
 			char mod[MAX_PATH];
@@ -306,14 +316,21 @@ namespace comp::game::session_log
 
 			const char* details[] = { cxx, memory, ours, regions, chain, scan, crash_line };
 			shared::common::log_write_recent(header, details, std::size(details));
-			fault_report::on_crash(header, crash_file);
+			// A crash in a DLL's exit code after the game chose to quit is not
+			// reported to the player at the next start.
+			if (!exiting) fault_report::on_crash(header, crash_file);
 		}
 
 		LONG WINAPI crash_filter(EXCEPTION_POINTERS* ep)
 		{
 			if (!ep || !ep->ExceptionRecord) return g_prev_filter ? g_prev_filter(ep) : EXCEPTION_CONTINUE_SEARCH;
 			const char* crash_file = crash_log::on_crash(ep);
-			if (InterlockedExchange(&g_crash_written, 1) == 0) write_crash_block(ep, crash_file);
+			const bool exiting = process_exiting();
+			if (InterlockedExchange(&g_crash_written, 1) == 0) write_crash_block(ep, crash_file, exiting);
+			// The game was already quitting (seen with xNVSE's own exit code on
+			// Windows): end it the way it meant to end, without the Windows
+			// crash dialog. The crash log above stays for anyone who looks.
+			if (exiting) TerminateProcess(GetCurrentProcess(), 0);
 			const LONG verdict = g_prev_filter ? g_prev_filter(ep) : EXCEPTION_CONTINUE_SEARCH;
 			crash_log::after_chain(verdict, reinterpret_cast<const void*>(g_prev_filter));
 			return verdict;
