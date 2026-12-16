@@ -10,7 +10,7 @@ EXPORTS
     D3DPERF_QueryRepeatFrame
     D3DPERF_SetOptions
     D3DPERF_GetStatus
-    DebugSetLevel
-    DebugSetMute
+    DebugSetLevel=FnvRemix_DebugSetLevel
+    DebugSetMute=FnvRemix_DebugSetMute
     FnvRemix_HookChain
     FnvRemix_SessionExit
