@@ -33,7 +33,7 @@ about 0.1 s each.
 | Option | Default | What it does |
 |---|---|---|
 | `Enabled` | 1 | The short effects follow the game. 0 turns the effect off. |
-| `GameLook` | 0 | Also gives the weather's and location's look to Remix's colour grading (`rtx.tonemap.gameGrade`), on top of the colour grading preset. |
+| `GameLook` | 1 | Gives the weather's and location's look to Remix's colour grading (`rtx.tonemap.gameGrade`), on top of the colour grading preset. The mod's rtx.conf sets that preset to None, so the colour comes from the game place by place; with `GameLook=0`, set `rtx.tonemap.gradePreset = Warm Amber` for the old fixed look. |
 | `GameLookStrength` | 1.0 | How much of that look, 0..1. |
 | `Glow` | 0 | The effect adds the game's glow around bright parts. Remix has its own (`rtx.bloom`); use one of the two. |
 | `GlowStrength` | 1.0 | Multiplies the game's glow amount, 0..8. |
