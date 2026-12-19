@@ -1,8 +1,8 @@
 # Changelog
 
-Changes since 1.3.0. Each entry says what changed and why, and names its commits.
+Newest release first. Each entry says what changed and why, and names its commits.
 
-## 1.4.0 (in development)
+## 1.4.0 (2026-12-16)
 
 ### Screen effects from the game (short effects on by default)
 The game's full-screen effects now show on the path-traced picture: fades to black or white, the blur and double vision of a hard hit, the tint of night-vision scopes, chems and radiation, and the radial blur of explosions. The mod reads the values the game computes each frame (image-space manager, 1.4.0.525 only) and hands them to a new Remix effect, `remix-shaders/fnv_imagespace.remixfx.slang` ("New Vegas Screen Effects"), which redraws them with the math of the game's own shaders. The slow look of each weather and place can optionally go to Remix's colour grading instead, so it does not jump while an effect plays. The game's glow can be drawn by the effect in place of Remix's bloom. The HUD is drawn after the effect and stays untouched. Nothing is sent while the game loads.
@@ -25,3 +25,30 @@ Placed lights in interior cells can be brought to vanilla's brightness and mood 
 ### Fixes
 - The wrapper's `DebugSetLevel` and `DebugSetMute` exports now point at its own functions. In the clang-cl/lld-link build they could bind to d3d9.lib's import of the same name, which on Windows resolves back to the wrapper: the game froze on a black screen at start. MSVC builds were not affected. (7d50810)
 - A crash in a DLL's exit code after the game chose to quit (seen in xNVSE's own exit code on Windows, `nvse_1_4.dll+0xE6789`) no longer shows the Windows crash dialog or the crash notice at the next start. The crash log is still written; the game then ends with exit code 0, as it meant to.
+
+## 1.3.0 (2026-12-03)
+
+The 1.3.0 release candidates 1 to 3, released unchanged as 1.3.0. Runtime: `fnv/dev` 95efb23.
+
+### New
+- **Path-traced scopes** for every vanilla and DLC scoped weapon: aiming shows the magnified, path-traced world inside the scope glass instead of the flat 2D overlay. Presets in `Data/Config/NewVegasRTX/Scopes` set each weapon's lens, reticle, markings and vision modes. The lens is measured from the weapon mesh the game loaded, so mesh replacers that keep vanilla paths get a lens on their own scope.
+- **Stealth fields:** the player and actors under Chameleon or a Stealth Boy render as clear glass (`[StealthField]`), where the game's screen-space shimmer never reached the path-traced image.
+- **VRAM diagnostics:** a `[Lifetime]` line in the log shows which Remix objects and caches grow over a long session.
+
+### Fixed
+- Decals and sign overlays no longer draw as solid quads (#117): blended cutouts test at alpha 128, not the game's own low test.
+- DXT1 decals and foliage cards keep their transparent texels instead of tracing as opaque black.
+- Hair, brows and beards are cutouts tagged as hair cards, which fixes smeared or noisy strands.
+- Pip-Boy: the screen is no longer washed out by the sun and lamps, and the Pip-Boy light's fake glow shell is gone.
+- Gameplay is path traced again when the backbuffer size differs from `iSize W/H` (for example fullscreen on a desktop of another resolution).
+- Animated textures on unlit meshes (such as the sonic emitter's wave) are no longer cut by a stale opacity mask.
+- Grass churns less when its instances update in place.
+
+### Runtime
+- PT Performance mode and the Remix Plus trunk fixes, cheaper NUMOS clouds, the pause-menu VRAM leak fix, steady auto exposure, the BLAS pool fix, the draw-state texture leak fix, the ray reconstruction bias mask, emissive haze, bloom order and the visibility prewarm.
+
+### Known issues
+- Rex's brain dome and the Q-35 matter modulator's glass coils are invisible (#128).
+- With JohnnyGuitar NVSE's water fix, the game can crash on the first frame after a fast travel or door load near water (#129).
+- With a very large mod list, an autosave on travel can hang on the loading screen (#126).
+- The Epic Games Store executable is not supported: the world stays black and the game crashes (#130). Use the Steam or GOG version.
