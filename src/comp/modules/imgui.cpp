@@ -11,6 +11,7 @@
 #include "shared/common/remix_protocol.hpp"
 #include "comp/game/api_common.hpp"
 #include "comp/game/nvse_link.hpp"
+#include "comp/game/scopes.hpp"
 
 // The ImGui Win32 backend's WndProc handler, called directly.
 extern LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
@@ -598,6 +599,10 @@ namespace comp
 					if (im->m_stats.is_tracking_enabled()) {
 						im->m_stats.reset_stats();
 					}
+
+					// The scope editor's lens overlay (off unless its toggle is on
+					// and the Remix menu is open).
+					comp::game::scopes::editor::overlay_draw();
 
 					shared::globals::imgui_is_rendering = true;
 					ImGui::EndFrame();

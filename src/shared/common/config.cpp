@@ -151,6 +151,7 @@ namespace shared::common
 			r.statics_ps_allow = get_hash_list("RemixApi", "StaticsPsAllow");
 			r.statics_ps_deny = get_hash_list("RemixApi", "StaticsPsDeny");
 			r.statics_debug_plain_material = get_bool("RemixApi", "StaticsDebugPlainMaterial", false);
+			r.capture_own_blend = get_bool("RemixApi", "CaptureOwnBlend", true);
 			r.scene_walk_budget_us = std::clamp(get_int("RemixApi", "SceneWalkBudgetUs", 400), 50, 100000);
 			r.scene_graph_statics = get_bool("RemixApi", "SceneGraphStatics", true);
 			r.scene_base_types = get_hash_list("RemixApi", "SceneBaseTypes");
@@ -158,6 +159,7 @@ namespace shared::common
 				r.scene_base_types = { 0x20, 0x21, 0x15, 0x16, 0x17, 0x1B, 0x1C, 0x1E, 0x22, 0x26, 0x27,
 					0x18, 0x19, 0x1A, 0x1D, 0x1F, 0x28, 0x29, 0x2E, 0x2F, 0x31 };
 			r.scene_claim_alpha_blend = std::clamp(get_int("RemixApi", "SceneClaimAlphaBlend", 2), 0, 2);
+			r.translucent_blend_test = get_bool("RemixApi", "TranslucentBlendTest", true);
 			r.scene_decal_category = get_bool("RemixApi", "SceneDecalCategory", true);
 			r.scene_glow_grey_tint = get_bool("RemixApi", "SceneGlowGreyTint", true);
 			r.scene_land_shape_statics = get_bool("RemixApi", "SceneLandShapeStatics", true);
@@ -172,7 +174,9 @@ namespace shared::common
 			r.api_glow_tint = get_bool("RemixApi", "ApiGlowTint", true);
 			r.shader_bake_hair = get_bool("RemixApi", "ShaderBakeHair", true);
 			r.unlit_emissive_intensity = std::clamp(get_float("RemixApi", "UnlitEmissiveIntensity", 1.0f), 0.0f, 100.0f);
+			r.emissive_tuning = get_bool("RemixApi", "EmissiveTuning", true);
 			r.unlit_debug_log = get_bool("RemixApi", "UnlitDebugLog", false);
+			r.effect_membranes = get_bool("RemixApi", "EffectMembranes", true);
 			r.view_model_camera = get_bool("RemixApi", "ViewModelCamera", true);
 			r.stats_interval_frames = std::max(get_int("RemixApi", "StatsIntervalFrames", 600), 0);
 		}
@@ -193,6 +197,9 @@ namespace shared::common
 		// [Skinning]
 		skinning.enabled = get_bool("Skinning", "Enabled", true);
 
+		// [Compatibility]
+		compatibility.skip_stale_render_passes = get_bool("Compatibility", "SkipStaleRenderPasses", true);
+
 		// [Lights]
 		lights.enabled = get_bool("Lights", "Enabled", true);
 		lights.intensity_percent = get_int("Lights", "IntensityPercent", 100);
@@ -200,11 +207,15 @@ namespace shared::common
 		lights.effect_forward = get_int("Lights", "EffectLightForward", 1);
 		lights.effect_third_person_forward = get_int("Lights", "EffectLightThirdPersonForward", 20);
 		lights.follower_intensity_percent = get_int("Lights", "FollowerIntensityPercent", 100);
+		lights.tuning = get_bool("Lights", "Tuning", true);
+		lights.tuning_cell_rules = get_bool("Lights", "TuningCellRules", false);
+		lights.solo = get_string("Lights", "Solo", "");
 
 		// [Diagnostics]
 		diagnostics.enabled = get_bool("Diagnostics", "Enabled", false);
 		diagnostics.delay_ms = get_int("Diagnostics", "DelayMs", 300000);
 		diagnostics.log_frames = get_int("Diagnostics", "LogFrames", 3);
+		diagnostics.light_dump = get_bool("Diagnostics", "LightDump", false);
 		diagnostics.harvest_ps = get_bool("Diagnostics", "HarvestPS", false);
 		diagnostics.screen_space_log = (std::max)(0, get_int("Diagnostics", "ScreenSpaceLog", 0));
 
@@ -214,6 +225,8 @@ namespace shared::common
 
 		// [SunCycle] / [MoonCycle]: engine sky state driven into the Remix atmosphere.
 		sun_cycle.enabled = get_bool("SunCycle", "Enabled", true);
+		sun_cycle.disc_size_scale = std::clamp(get_float("SunCycle", "DiscSizeScale", 1.0f), 0.0f, 10.0f);
+		sun_cycle.shadow_softness_deg = std::clamp(get_float("SunCycle", "ShadowSoftnessDeg", 0.27f), 0.0f, 10.0f);
 		moon_cycle.enabled = get_bool("MoonCycle", "Enabled", true);
 
 		// [MenuBackground]
@@ -293,6 +306,8 @@ namespace shared::common
 		scopes.marking_color[1] = std::clamp(get_float("Scopes", "MarkingColorG", 0.0f), 0.0f, 1.0f);
 		scopes.marking_color[2] = std::clamp(get_float("Scopes", "MarkingColorB", 0.0f), 0.0f, 1.0f);
 		scopes.marking_radiance = std::clamp(get_float("Scopes", "MarkingRadiance", 2.0f), 0.0f, 100.0f);
+		scopes.aim_sensitivity = std::clamp(get_float("Scopes", "AimSensitivity", 1.0f), 0.05f, 4.0f);
+		scopes.aim_sensitivity_by_zoom = get_bool("Scopes", "AimSensitivityByZoom", false);
 
 		// [StealthField]
 		stealth_field.enabled = get_bool("StealthField", "Enabled", true);
@@ -301,6 +316,15 @@ namespace shared::common
 		// [SaveScreenshots]
 		save_screenshots.enabled = get_bool("SaveScreenshots", "Enabled", true);
 		save_screenshots.refresh_ms = std::clamp(get_int("SaveScreenshots", "RefreshMs", 1500), 250, 60000);
+
+		// [ScreenEffects]
+		screen_effects.enabled = get_bool("ScreenEffects", "Enabled", true);
+		screen_effects.game_look = get_bool("ScreenEffects", "GameLook", false);
+		screen_effects.game_look_strength = std::clamp(get_float("ScreenEffects", "GameLookStrength", 1.0f), 0.0f, 1.0f);
+		screen_effects.glow = get_bool("ScreenEffects", "Glow", false);
+		screen_effects.glow_strength = std::clamp(get_float("ScreenEffects", "GlowStrength", 1.0f), 0.0f, 8.0f);
+		screen_effects.all_presets = get_bool("ScreenEffects", "AllPresets", true);
+		screen_effects.log_values = get_bool("ScreenEffects", "LogValues", false);
 
 		log("Config", std::format("Loaded from: {}", ini_path_));
 		log("Config", std::format("FFP={} AlbedoStage={} TerrainAlbedoStage={} BIAlbedoStage={} "
@@ -319,9 +343,9 @@ namespace shared::common
 			remix_api.retained_keep_culled ? 1 : 0, remix_api.retained_keep_culled_frames,
 			remix_api.retained_keep_culled_cap, remix_api.retained_lod_rule == 1 ? "engine" : "view",
 			remix_api.retained_lod_stale_frames));
-		log("Config", std::format("RemixApi: statics PsAllow={} PsDeny={} StaticsDebugPlainMaterial={}",
+		log("Config", std::format("RemixApi: statics PsAllow={} PsDeny={} StaticsDebugPlainMaterial={} CaptureOwnBlend={}",
 			remix_api.statics_ps_allow.size(), remix_api.statics_ps_deny.size(),
-			remix_api.statics_debug_plain_material ? 1 : 0));
+			remix_api.statics_debug_plain_material ? 1 : 0, remix_api.capture_own_blend ? 1 : 0));
 		if (!skinning.enabled)
 			log("Config", "[Skinning] Enabled=0: no bone capture -- skinned actors (NPCs, creatures, the first-person "
 				"arms) are NOT drawn (every traced draw goes through the Remix API, which needs the bones)",
@@ -344,20 +368,24 @@ namespace shared::common
 				(remix_api.retained_instances && remix_api.stable_origin) ? LOG_TYPE::LOG_TYPE_DEFAULT : LOG_TYPE::LOG_TYPE_WARN);
 		}
 		log("Config", std::format("RemixApi: ApiGlowTint={} ShaderBakeHair={} UnlitEmissiveIntensity={:.2f} UnlitDebugLog={} "
-			"ViewModelCamera={}", remix_api.api_glow_tint ? 1 : 0, remix_api.shader_bake_hair ? 1 : 0,
-			remix_api.unlit_emissive_intensity, remix_api.unlit_debug_log ? 1 : 0, remix_api.view_model_camera ? 1 : 0));
+			"ViewModelCamera={} EffectMembranes={}", remix_api.api_glow_tint ? 1 : 0, remix_api.shader_bake_hair ? 1 : 0,
+			remix_api.unlit_emissive_intensity, remix_api.unlit_debug_log ? 1 : 0, remix_api.view_model_camera ? 1 : 0,
+			remix_api.effect_membranes ? 1 : 0));
 		log("Config", std::format("TexturePacks: HeightMaps={} Suffixes='{}' MaxLoads/frame={} MaxLoadKB/frame={} Evict={}f ExtraArchives='{}'",
 			texture_packs.height_maps ? 1 : 0, texture_packs.height_suffixes, texture_packs.max_loads_per_frame,
 			texture_packs.max_load_kb_per_frame, texture_packs.evict_frames, texture_packs.extra_archives));
-		log("Config", std::format("Lights={} Intensity={}% RangeMode={}",
-			lights.enabled ? 1 : 0, lights.intensity_percent, lights.range_mode));
+		log("Config", std::format("Lights={} Intensity={}% RangeMode={} Tuning={} TuningCellRules={} Solo='{}' | "
+			"RemixApi EmissiveTuning={} | Diagnostics LightDump={}", lights.enabled ? 1 : 0, lights.intensity_percent,
+			lights.range_mode, lights.tuning ? 1 : 0, lights.tuning_cell_rules ? 1 : 0, lights.solo,
+			remix_api.emissive_tuning ? 1 : 0, diagnostics.light_dump ? 1 : 0));
 		log("Config", std::format("SessionReport: Archive={} Reporter={} ArchiveKeep={} ScrubUserName={} Snapshots={} "
 			"HangSeconds={} MarkKey='{}' CrashLogFolder='{}' CrashLog={}", session_report.archive ? 1 : 0,
 			session_report.reporter ? 1 : 0, session_report.archive_keep,
 			session_report.scrub_user_name ? 1 : 0, session_report.snapshots ? 1 : 0, session_report.hang_seconds,
 			session_report.mark_key, session_report.crash_log_folder, session_report.crash_log ? 1 : 0));
-		log("Config", std::format("SunCycle={} MoonCycle={}",
-			sun_cycle.enabled ? 1 : 0, moon_cycle.enabled ? 1 : 0));
+		log("Config", std::format("SunCycle={} DiscSizeScale={:.2f} ShadowSoftnessDeg={:.2f} MoonCycle={}",
+			sun_cycle.enabled ? 1 : 0, sun_cycle.disc_size_scale, sun_cycle.shadow_softness_deg,
+			moon_cycle.enabled ? 1 : 0));
 		{
 			std::string map;
 			for (int i = 0; i < WEATHER_CLASS_COUNT; i++)
@@ -384,8 +412,13 @@ namespace shared::common
 			"Recoil={:.2f}", weapon_motion.enabled ? 1 : 0, weapon_motion.ironsights ? 1 : 0, weapon_motion.breathing,
 			weapon_motion.inertia, weapon_motion.bob, weapon_motion.recoil));
 		log("Config", std::format("StealthField: Enabled={} Ior={:.3f}", stealth_field.enabled ? 1 : 0, stealth_field.ior));
+		log("Config", std::format("Compatibility: SkipStaleRenderPasses={}", compatibility.skip_stale_render_passes ? 1 : 0));
 		log("Config", std::format("SaveScreenshots: Enabled={} RefreshMs={}", save_screenshots.enabled ? 1 : 0,
 			save_screenshots.refresh_ms));
+		log("Config", std::format("ScreenEffects: Enabled={} GameLook={} GameLookStrength={:.2f} Glow={} GlowStrength={:.2f} "
+			"AllPresets={} LogValues={}", screen_effects.enabled ? 1 : 0, screen_effects.game_look ? 1 : 0,
+			screen_effects.game_look_strength, screen_effects.glow ? 1 : 0, screen_effects.glow_strength,
+			screen_effects.all_presets ? 1 : 0, screen_effects.log_values ? 1 : 0));
 		log("Config", std::format("ScreenSpace: HideScreenSpaceDraws={} ScreenSpaceLog={}",
 			ffp.hide_screen_space_draws ? 1 : 0, diagnostics.screen_space_log));
 	}

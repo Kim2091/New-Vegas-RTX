@@ -142,7 +142,11 @@ namespace comp::game
 	// screen-sized off-screen target is drawn inside an occlusion query. The
 	// runtime rasterises a draw made while an occlusion query is active before
 	// its UI test, so such a draw never triggers the injection. begin returns
-	// true when it began the query; end then ends it.
+	// true when it began the query; end then ends it. raster_only_draw: the
+	// draw being made now is such a draw (and the query is available), so it
+	// is never the draw the wrapper triggers the injection at either
+	// (menu_scene::before_draw).
+	bool raster_only_draw();
 	bool begin_raster_only(IDirect3DDevice9* dev);
 	void end_raster_only(IDirect3DDevice9* dev);
 
@@ -151,6 +155,14 @@ namespace comp::game
 	// resume begins it again.
 	bool pause_raster_only(IDirect3DDevice9* dev);
 	void resume_raster_only(IDirect3DDevice9* dev);
+
+	// The same query around a draw of the wrapper's choosing, whatever its
+	// target and projection (the VATS target mask, vats_highlight.hpp): true
+	// when it began the query, which end_raster_only then ends. False when
+	// one is already active (the draw is inside it) or none can be made;
+	// raster_only_active tells the two apart.
+	bool force_raster_only(IDirect3DDevice9* dev);
+	bool raster_only_active();
 
 	// --- Point lights ---
 
@@ -221,6 +233,8 @@ namespace comp::game
 	// becomes "no reading this frame" instead of a crash.
 	bool try_get_sun_orientation(float& elev_deg, float& rot_deg, float* hour, bool* night);
 	bool try_get_masser_orientation(float& elev_deg, float& rot_deg);
+	// get_sun_disc_diameter, guarded the same way.
+	bool try_get_sun_disc_diameter(float& diameter_deg);
 
 	// The live Sky object, or null when there is none (menus, interiors, mid-
 	// rebuild). Its address identifies one Sky lifetime across frames.

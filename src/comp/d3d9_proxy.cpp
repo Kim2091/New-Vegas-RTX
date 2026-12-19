@@ -314,13 +314,16 @@ extern "C"
 		return fn ? fn() : nullptr;
 	}
 
-	void WINAPI DebugSetLevel(DWORD level)
+	// Exported as DebugSetLevel and DebugSetMute (d3d9.def). Under their own names
+	// the export can bind to d3d9.lib's import of the same name, which on Windows
+	// resolves back to this DLL: the jump then loops forever on the caller's thread.
+	void WINAPI FnvRemix_DebugSetLevel(DWORD level)
 	{
 		auto fn = (void (WINAPI*)(DWORD))d3d9_proxy::get_DebugSetLevel();
 		if (fn) fn(level);
 	}
 
-	void WINAPI DebugSetMute()
+	void WINAPI FnvRemix_DebugSetMute()
 	{
 		auto fn = (void (WINAPI*)())d3d9_proxy::get_DebugSetMute();
 		if (fn) fn();

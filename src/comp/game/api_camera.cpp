@@ -1,5 +1,6 @@
 #include "std_include.hpp"
 #include "api_camera.hpp"
+#include "api_common.hpp"
 #include "stable_origin.hpp"
 #include "menu_scene.hpp"
 #include "scopes.hpp"
@@ -175,6 +176,9 @@ namespace comp::game::api_camera
 				}
 				return;
 			}
+			// Without the flag's support the runtime would take this for a real
+			// camera, against the draws' own.
+			if (!game::api::fallback_camera_supported()) return;
 
 			// This frame's render frame, as the draw's own transforms will carry it.
 			stable_origin::begin_frame(dev);

@@ -36,7 +36,9 @@
 // values are in the frame of the eyepiece's nearest uniquely named
 // ancestor-or-self (its Node), so they ride an animated scope node. The
 // hooks see a latched verdict: it changes only while the player is not
-// aiming, or when the weapon or its mods change, and while the first-person
+// aiming, or when the weapon or its mods change (while aiming, a new
+// decision that keeps the weapon a lens still moves the lens's values, so
+// editor edits show at once), and while the first-person
 // model is not loaded (third person) the session's last verdict for the
 // weapon stands in. Without FitLens the verdict is the entry and its Models
 // check alone.
@@ -68,7 +70,8 @@
 //     own vision modes);
 //   * input_poll: while a lens is up, the mouse wheel zooms it between the
 //     entry's MinMagnification and MaxMagnification and the game sees no
-//     wheel.
+//     wheel; with [Scopes] AimSensitivity / AimSensitivityByZoom the mouse
+//     movement is scaled (in play, no menu, while aimed).
 //
 // Vision modes: the entry's VisionMode, else night for a weapon whose scope
 // has night vision (flags2 0x1000), else none. [Scopes] VisionKey cycles
@@ -87,7 +90,7 @@
 //
 // Active: the hooks are installed (at startup, with PathTraced=1), the
 // setting is on, [RemixApi] FallbackCamera is on (the lens rides on that
-// camera) and the bridge client forwards the extension. A change applies at
+// camera) and the runtime and bridge read the lens extension. A change applies at
 // the next aim; a scope model already attached or not follows at the next
 // equip.
 namespace comp::game::scopes
@@ -188,6 +191,7 @@ namespace comp::game::scopes
 			float glare = -1.0f;        // below 0: [Scopes] GlareStrength
 			float dirt = -1.0f;         // below 0: [Scopes] DirtStrength
 			bool grain = true;          // Grain = off: no film grain on the lens (kept, no control)
+			bool force_geometry = false;   // Fit = force: the geometry fields always, no mesh check
 			bool combination = false;   // edit the installed mods' own section, not [Lens]
 		};
 
@@ -197,7 +201,7 @@ namespace comp::game::scopes
 		// A field changed in the menu: the weapon's entry takes the fields
 		// (in memory; the lens follows at once). With FitLens, a geometry
 		// value that differs from the lens on screen sets the entry's Fit =
-		// file.
+		// file, unless Force geometry is on (Fit = force).
 		void changed();
 
 		// Writes the weapon's file.
@@ -223,5 +227,27 @@ namespace comp::game::scopes
 		// "(root)" first. Their generation moves with the list (and with the
 		// status line).
 		const char* const* node_labels(uint32_t& count);
+
+		// The lens overlay ("Show the lens in the world"): the eyepiece and its
+		// radius (or aperture), the axis, the up direction, the objective and
+		// its radius and the eye point, drawn over the game on the wrapper's
+		// ImGui foreground draw list from the lens as it last went out
+		// (aimed, or at the hip with [Scopes] LensAlways), projected with the
+		// camera it went out with. The part a field moves is highlighted for
+		// a moment after the field changes in the menu.
+		enum class Part
+		{
+			None, Eyepiece, Axis, Up, EyepieceRadius, ObjectiveDistance, ObjectiveRadius, EyeRelief, All
+		};
+
+		// On while the menu's toggle is on and the Remix menu is open. Off, the
+		// lens is not recorded and nothing is drawn.
+		void overlay(bool on);
+
+		// A field moved in the menu: its part is highlighted.
+		void overlay_touch(Part part);
+
+		// In the wrapper's ImGui frame (between NewFrame and Render).
+		void overlay_draw();
 	}
 }

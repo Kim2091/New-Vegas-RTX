@@ -158,6 +158,10 @@ namespace fnv_exe
 		uintptr_t process_lists;       // ProcessLists: +0x08 the objects array, +0x14 / +0x24 begin / end indices per process level
 		uintptr_t input_globals;       // OSInputGlobals*
 		uintptr_t audio_manager;       // BSAudioManager* (its getter 0x453A70)
+		uintptr_t frame_seconds;       // float, the frame's game seconds (TimeGlobal +0xC): scaled by the time multiplier; the engine's light flicker (0x50DE60, through the getter 0x84D030) and JIP's light animations advance by it
+		uintptr_t os_globals;          // OSGlobals*; its byte +7 freezes the world (tfc 1, JIP FreezeTime: the main loop skips the world updates, 0x86E94F)
+		uintptr_t sun_base_size;       // float, fSunBaseSize:Weather's value: half the width of the sun's disc quad (sky units)
+		uintptr_t vats_mask_rt;        // BSRenderedTexture*, the VATS target mask (render target type 0x2F): created by Main::DrawWorld_VATSOcclusionQuery 0x8749B0, drawn by Main::DrawWorld_VATS 0x874AC0, given back after the frame's image-space pass (0x875FD0)
 
 		// ---- Vtables ----
 		uintptr_t vtbl_ppl_shade;            // BSShaderPPLightingProperty
@@ -182,6 +186,12 @@ namespace fnv_exe
 		uintptr_t vtbl_renderer_settings;    // RendererSettingCollection
 		uintptr_t vtbl_ini_setting;          // SettingT<INISettingCollection>
 		uintptr_t vtbl_renderer_setting;     // SettingT<RendererSettingCollection>
+
+		// ---- Image space (comp/game/imagespace.*) ----
+		uintptr_t image_space_manager;       // ImageSpaceManager* (BSShaderManager's, its getter 0x4E3270): the blended image-space values of the frame
+		uintptr_t hit_blur;                  // float, the get-hit edge blur the double-vision shader fades toward (its constants, 0xC03740)
+		uintptr_t hit_blur_scale;            // float, its scale (the same constants)
+		uintptr_t imod_instance_vtbl;        // ImageSpaceModifierInstanceForm's vtable: an instance played from an IMAD record (its +0x1C)
 	};
 
 	// FalloutNV.exe 1.4.0.525 (GOG and Steam).
@@ -253,11 +263,14 @@ namespace fnv_exe
 		0x011C7A59, 0x011C7A58, 0x011C7A5C, 0x01189624, 0x011C7ADC, 0x011F917C, 0x011D9770,
 		0x011F3330, 0x011C3F2C, 0x011DB150, 0x011F21CC, 0x0118947C, 0x01189480, 0x011AA2E8, 0x011CCA80,
 		0x0120315C, 0x011F2250, 0x011E07D0, 0x011D96C0, 0x011E0E80, 0x011F35CC, 0x011F6D98,
+		0x011F63A0, 0x011DEA0C, 0x011CCE80, 0x011DEB38,
 		// Vtables
 		0x010AE0D0, 0x010B9910, 0x010BCB60, 0x010AE670, 0x010BCC90, 0x010BCDC8,
 		0x0103168C, 0x010ED37C, 0x0108AA3C, 0x0107A2CC, 0x0109DD0C, 0x0109CB9C,
 		// INI setting collections
 		0x011F96A0, 0x011F35A4, 0x0101772C, 0x01018508, 0x01017720, 0x010184FC,
+		// Image space
+		0x011F91AC, 0x0120240C, 0x012023FC, 0x0102D12C,
 	};
 
 	// One linker section as the image maps it.
@@ -287,15 +300,38 @@ namespace fnv_exe
 		const Section* sections;
 		uint32_t section_count;
 		uint64_t rsrc_fnv1a;           // FNV-1a 64 of .rsrc (virtual size)
-		const char* store_import;      // lower case
+		const char* store_import;      // lower case; empty: imports no store DLL
 		const Addresses* addr;
+		const char* my_games;          // the game's folder under Documents\My Games: its INIs and saves
+		bool epic_patched;             // the Epic Games Patcher's copy: an Epic launcher check runs early in WinMain
 	};
 
 	inline constexpr Variant kVariants[] = {
 		{ "FalloutNV.exe 1.4.0.525 (GOG)", 0x4E0D50ED, k1_4_0_525_sections,
-			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "galaxywrp.dll", &k1_4_0_525 },
+			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "galaxywrp.dll", &k1_4_0_525,
+			"FalloutNV", false },
 		{ "FalloutNV.exe 1.4.0.525 (Steam)", 0x4E0D50ED, k1_4_0_525_sections,
-			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "steam_api.dll", &k1_4_0_525 },
+			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "steam_api.dll", &k1_4_0_525,
+			"FalloutNV", false },
+		// The Epic Games Store copy after the Epic Games Patcher (Nexus Mods
+		// 81281, patch 2.2): the patcher turns Epic's 1.4.0.1338 back into the
+		// 1.4.0.525 executable, with the store DLL import removed and its
+		// launcher and store calls stubbed (0x6FF580.., 0x7E3890..0x7E411F,
+		// 0x86A8E1.., 0x876C0A, 0xAF2DB0, a new entry stub at 0xFDE590). Every
+		// code site and engine address of k1_4_0_525 is byte-identical to GOG
+		// there (checked 2026-12-07: 53 of 53 sites; no address within 64 bytes
+		// of a changed byte).
+		//
+		// Two of the patcher's changes matter to the mod (2026-12-08,
+		// deploy/backlog-20261207/epic-exe/PATCHED-EXIT.md):
+		// - 0x876C0A: the My Games folder is "FalloutNV_Epic", so its INIs and saves are there.
+		// - 0x86A8E0: early in WinMain an Epic check (0x7E38A0) runs. It needs
+		//   HKCR\com.epicgames.launcher, EOSSDK-Win32-Shipping.dll and a start
+		//   from the Epic launcher (-EpicPortal); otherwise it ends the process
+		//   (TerminateProcess, exit code -1) before the game opens a window.
+		{ "FalloutNV.exe 1.4.0.525 (Epic, patched)", 0x4E0D50ED, k1_4_0_525_sections,
+			static_cast<uint32_t>(std::size(k1_4_0_525_sections)), 0xE86070488DAC3BFFull, "", &k1_4_0_525,
+			"FalloutNV_Epic", true },
 	};
 
 	// What the running executable is.
@@ -309,6 +345,8 @@ namespace fnv_exe
 		uint64_t rsrc_fnv1a = 0;
 		char store_import[32] = {};        // the store DLL it imports, lower case; empty if none
 		char mismatch[96] = {};            // why no row matched
+		bool epic = false;                 // imports the Epic Online Services SDK: the Epic Games Store build (1.4.0.1338, a different compile)
+		char imports[192] = {};            // every DLL it imports, lower case, comma separated (cut short if long)
 	};
 
 	namespace detail
@@ -378,6 +416,9 @@ namespace fnv_exe
 				{
 					char dll[32] = {};
 					lower_copy(dll, sizeof(dll), reinterpret_cast<const char*>(base + d->Name));
+					if (id.imports[0]) strncat_s(id.imports, ",", _TRUNCATE);
+					strncat_s(id.imports, dll, _TRUNCATE);
+					if (std::strcmp(dll, "eossdk-win32-shipping.dll") == 0) id.epic = true;
 					for (const Variant& v : kVariants)
 						if (std::strcmp(dll, v.store_import) == 0)
 							std::memcpy(id.store_import, dll, sizeof(dll));
@@ -414,6 +455,14 @@ namespace fnv_exe
 	inline bool known()
 	{
 		return identity().variant != nullptr;
+	}
+
+	// The game's folder under Documents\My Games (its INIs and saves): FalloutNV,
+	// or FalloutNV_Epic on the Epic Games Patcher's copy. FalloutNV when unknown.
+	inline const char* my_games_name()
+	{
+		const Variant* v = identity().variant;
+		return v ? v->my_games : "FalloutNV";
 	}
 
 	// The running executable's addresses; all zero when it is unknown.

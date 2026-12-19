@@ -20,6 +20,8 @@
 !build.bat
 !build_plugin.bat
 !build_test.bat
+!build-linux.sh
+!tests/run-linux.sh
 !*.ini
 !*.conf
 !.gitignore
@@ -31,6 +33,11 @@
 
 # Assets
 !*.png
+
+# RemixFX effects: the source and the compiled passes the package ships
+!assets/remix-shaders/*.remixfx.slang
+!assets/remix-shaders/*.spv
+!tools/remixfx/*.sh
 
 # Documentation
 !*.md

@@ -313,19 +313,13 @@ namespace comp::game::api_submit
 		// copy with no instances: one copy at the batch's origin.
 		bool instancing_forwarded()
 		{
-			static int s_forwarded = -1;
-			if (s_forwarded < 0)
-			{
-				const bool ok = bridge_client_has("Forwarding InstanceInfoGpuInstancingEXT");
-				s_forwarded = ok ? 1 : 0;
-				shared::common::log("RemixApi", ok
-					? "foliage: the bridge client forwards InstanceInfoGpuInstancingEXT -- grass and distant batches "
-					  "are one model copy instanced at each instance"
-					: "foliage: the bridge client does NOT forward InstanceInfoGpuInstancingEXT (older bridge) -- grass "
-					  "and distant batches keep their instances baked in, so their models can't be replaced",
-					ok ? shared::common::LOG_TYPE::LOG_TYPE_DEFAULT : shared::common::LOG_TYPE::LOG_TYPE_WARN, false);
-			}
-			return s_forwarded == 1;
+			static BridgeFeature s_feature{ REMIXAPI_FUNCTION_DRAW_INSTANCE,
+				REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_GPU_INSTANCING_EXT, 1,
+				"foliage: the bridge forwards GPU instancing -- grass and distant batches are one model copy instanced at "
+				"each instance",
+				"foliage: the Remix bridge does not forward GPU instancing -- grass and distant batches keep their instances "
+				"baked in, so their models can't be replaced" };
+			return s_feature.supported();
 		}
 
 		Foliage fallback(Reason r, FeatureStats& st)

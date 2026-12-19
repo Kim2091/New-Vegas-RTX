@@ -514,63 +514,45 @@ namespace comp::game::api::textures
 
 		// ---- D3D9 import ([RemixApi] ImportD3D9Textures) ------------------------
 		//
-		// remixapi_ImportD3D9Texture, a named export of the bridge client: the
-		// runtime samples the texture the game created on the bridge server's
-		// device, so no pixels cross the bridge and Remix keeps no copy. The
-		// import is keyed and cached exactly like an upload (same content hash,
-		// same g_uploads entry, same DestroyTexture on eviction), so materials
-		// and the reference counting don't know the difference.
+		// ImportD3D9TextureVNext with IN_PLACE (Remix API 1.13): the runtime
+		// samples the texture the game created on the bridge server's device, so
+		// no pixels cross the bridge and Remix keeps no copy. The import is keyed
+		// and cached exactly like an upload (same content hash, same g_uploads
+		// entry, same DestroyTexture on eviction), so materials and the reference
+		// counting don't know the difference.
 
-		PFN_remixapi_ImportD3D9Texture g_import = nullptr;
 		// -1: not asked yet. 0: unavailable. 1: available.
 		std::atomic<int> g_import_state{ -1 };
 
 		// The import, whatever ImportD3D9Textures says (D3DPOOL_DEFAULT textures
-		// need it either way). Render thread: the first call asks the server.
-		PFN_remixapi_ImportD3D9Texture import_resolve()
+		// need it either way).
+		bool import_resolve()
 		{
 			const int state = g_import_state.load(std::memory_order_acquire);
-			if (state >= 0) return state ? g_import : nullptr;
+			if (state >= 0) return state == 1;
+			if (!shared::common::remix_api::is_initialized()) return false;
 
-			PFN_remixapi_ImportD3D9Texture fn = nullptr;
-			if (HMODULE m = shared::globals::d3d9_chain_module)
-				fn = reinterpret_cast<PFN_remixapi_ImportD3D9Texture>(GetProcAddress(m, "remixapi_ImportD3D9Texture"));
-			if (!fn)
-			{
-				shared::common::log("RemixApi",
-					"D3D9 texture import: the Remix bridge does not export remixapi_ImportD3D9Texture (older bridge?) -- "
-					"textures keep the upload path, and D3DPOOL_DEFAULT textures are created MANAGED",
-					shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
-				g_import_state.store(0, std::memory_order_release);
-				return nullptr;
-			}
-			// Capability probe (one round trip to the bridge server, once).
-			const auto probe = fn(nullptr, 0, 0, 0, nullptr);
-			if (probe != REMIXAPI_ERROR_CODE_SUCCESS)
-			{
+			// Initialising the Remix API checked that the runtime is at least the
+			// version of our header, which has the IN_PLACE, SRGB and OPAQUE_ALPHA flags.
+			const bool ok = shared::common::remix_api::get().m_bridge.ImportD3D9TextureVNext != nullptr;
+			if (ok)
 				shared::common::log("RemixApi", std::format(
-					"D3D9 texture import: the runtime cannot import D3D9 textures (error {}; needs "
-					"rtx.hostImport.enableD3D9TextureImport and a runtime with the export) -- textures keep the upload "
-					"path, and D3DPOOL_DEFAULT textures are created MANAGED",
-					static_cast<int>(probe)), shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
-				g_import_state.store(0, std::memory_order_release);
-				return nullptr;
-			}
-			shared::common::log("RemixApi", std::format(
-				"D3D9 texture import available: D3DPOOL_DEFAULT textures go to Remix by reference; MANAGED ones {} "
-				"(ImportD3D9Textures={})",
-				shared::common::config::get().remix_api.import_d3d9_textures ? "too" : "are uploaded",
-				shared::common::config::get().remix_api.import_d3d9_textures ? 1 : 0));
-			g_import = fn;
-			g_import_state.store(1, std::memory_order_release);
-			return g_import;
+					"D3D9 texture import available: D3DPOOL_DEFAULT textures go to Remix by reference; MANAGED ones {} "
+					"(ImportD3D9Textures={})",
+					shared::common::config::get().remix_api.import_d3d9_textures ? "too" : "are uploaded",
+					shared::common::config::get().remix_api.import_d3d9_textures ? 1 : 0));
+			else
+				shared::common::log("RemixApi",
+					"D3D9 texture import: the Remix bridge does not offer it -- textures keep the upload path, and "
+					"D3DPOOL_DEFAULT textures are created MANAGED", shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
+			g_import_state.store(ok ? 1 : 0, std::memory_order_release);
+			return ok;
 		}
 
 		// The import for MANAGED textures: only with ImportD3D9Textures=1.
-		PFN_remixapi_ImportD3D9Texture import_fn()
+		bool import_managed()
 		{
-			if (!shared::common::config::get().remix_api.import_d3d9_textures) return nullptr;
-			return import_resolve();
+			return shared::common::config::get().remix_api.import_d3d9_textures && import_resolve();
 		}
 
 		// Formats the import takes: DXVK samples them with the same texels and
@@ -667,14 +649,18 @@ namespace comp::game::api::textures
 			return true;
 		}
 
-		// Imports `t` under `hash` and caches it like an upload.
-		uint64_t register_import(PFN_remixapi_ImportD3D9Texture import_texture, IDirect3DTexture9* t, uint64_t hash,
-			uint32_t flags, uint64_t chain_bytes, const char*& why)
+		// Imports `t` under `hash` and caches it like an upload. The bridge does
+		// not wait for the runtime's answer: a texture only the runtime refuses
+		// is named in the bridge server's log and shows untextured.
+		uint64_t register_import(IDirect3DTexture9* t, uint64_t hash, uint32_t flags, uint64_t chain_bytes,
+			const char*& why)
 		{
 			remixapi_TextureHandle handle = nullptr;
-			if (import_texture(t, hash, flags, REMIXAPI_TEXTURE_ENCODING_NONE, &handle) != REMIXAPI_ERROR_CODE_SUCCESS || !handle)
+			const auto rc = shared::common::remix_api::get().m_bridge.ImportD3D9TextureVNext(t, hash,
+				REMIXAPI_TEXTURE_ENCODING_NONE, flags | REMIXAPI_D3D9_TEXTURE_IMPORT_IN_PLACE, nullptr, &handle);
+			if (rc != REMIXAPI_ERROR_CODE_SUCCESS || !handle)
 			{
-				why = "ImportD3D9Texture refused the texture";
+				why = "the texture import refused the texture";
 				return 0;
 			}
 
@@ -697,8 +683,7 @@ namespace comp::game::api::textures
 		uint64_t try_import(IDirect3DTexture9* t, const D3DSURFACE_DESC& d, const FormatInfo& fi,
 			uint32_t levels, Flavor flavor, const char*& why)
 		{
-			const auto import_texture = import_fn();
-			if (!import_texture) { why = "import unavailable"; return 0; }
+			if (!import_managed()) { why = "import unavailable"; return 0; }
 			// MANAGED only: a DEFAULT texture has no CPU copy to hash (and is
 			// handled before this), SYSTEMMEM / SCRATCH have no GPU image.
 			if (d.Pool != D3DPOOL_MANAGED) { why = "not a MANAGED texture"; return 0; }
@@ -744,7 +729,7 @@ namespace comp::game::api::textures
 				texture_stats().reused++;
 				return hash;
 			}
-			return register_import(import_texture, t, hash, flags, chain_bytes, why);
+			return register_import(t, hash, flags, chain_bytes, why);
 		}
 
 		// ---- D3DPOOL_DEFAULT textures (tex_pool.hpp) --------------------------
@@ -855,8 +840,7 @@ namespace comp::game::api::textures
 					  "one has usage flags or a D3D9Ex device)";
 				return 0;
 			}
-			const auto import_texture = import_resolve();
-			if (!import_texture)
+			if (!import_resolve())
 			{
 				g_default_refused.fetch_add(1, std::memory_order_relaxed);
 				reject = "D3DPOOL_DEFAULT texture and the D3D9 texture import is unavailable";
@@ -883,10 +867,10 @@ namespace comp::game::api::textures
 				return hash;
 			}
 			const char* why = "";
-			if (!register_import(import_texture, t, hash, flags, e.chain_bytes, why))
+			if (!register_import(t, hash, flags, e.chain_bytes, why))
 			{
 				g_default_refused.fetch_add(1, std::memory_order_relaxed);
-				reject = "ImportD3D9Texture refused a D3DPOOL_DEFAULT texture";
+				reject = "the texture import refused a D3DPOOL_DEFAULT texture";
 				return 0;
 			}
 			g_default_imports.fetch_add(1, std::memory_order_relaxed);
@@ -943,7 +927,7 @@ namespace comp::game::api::textures
 				g_ptrs[pk] = pe;
 				return hash;
 			}
-			if (import_fn())
+			if (import_managed())
 			{
 				texture_stats().import_fallbacks++;
 				texture_stats().last_import_reject = why;
@@ -1062,7 +1046,6 @@ namespace comp::game::api::textures
 	{
 		constexpr uint32_t kVkFormatR16G16B16A16Sfloat = 97;   // VK_FORMAT_R16G16B16A16_SFLOAT
 
-		int g_half_float = -1;   // -1 not checked, 0 no, 1 yes
 
 		// One DXT1-5 colour block (8 bytes) -> 16 B8G8R8A8 texels. `four` =
 		// always 4-colour mode (the colour half of DXT2-5); alpha = 255, or 0 for
@@ -1164,18 +1147,12 @@ namespace comp::game::api::textures
 
 	bool half_float_supported()
 	{
-		if (g_half_float < 0)
-		{
-			static constexpr char kMarker[] = "Forwarding remixapi_TextureInfoHostImportEXT";
-			const bool ok = bridge_client_has(kMarker);
-			g_half_float = ok ? 1 : 0;
-			shared::common::log("RemixApi", ok
-				? "textures: the bridge client forwards TextureInfoHostImportEXT -- float textures can be uploaded"
-				: "textures: the bridge client does NOT forward TextureInfoHostImportEXT (older bridge) -- no float "
-				  "textures (FaceGen skin tint stays off)",
-				ok ? shared::common::LOG_TYPE::LOG_TYPE_DEFAULT : shared::common::LOG_TYPE::LOG_TYPE_WARN, false);
-		}
-		return g_half_float == 1;
+		static BridgeFeature s_feature{ REMIXAPI_FUNCTION_CREATE_TEXTURE,
+			REMIXAPI_STRUCT_TYPE_TEXTURE_INFO_HOST_IMPORT_EXT, 1,
+			"textures: the bridge forwards the texture's own format -- float textures can be uploaded",
+			"textures: the Remix bridge does not forward the texture's own format -- no float textures (FaceGen skin tint "
+			"stays off)" };
+		return s_feature.supported();
 	}
 
 	uint64_t acquire_generated_half(uint32_t width, uint32_t height, uint32_t mips,
@@ -1234,9 +1211,160 @@ namespace comp::game::api::textures
 		return g_frame_upload_bytes >= kFrameSoftBudget;
 	}
 
+	namespace
+	{
+		struct AlphaEntry
+		{
+			uint32_t width = 0, height = 0, levels = 0;
+			D3DFORMAT format = D3DFMT_UNKNOWN;
+			uint64_t sample = 0;
+			UINT checked = 0;      // frame() of the last sample check
+			AlphaClass cls = AlphaClass::Unknown;
+		};
+		std::unordered_map<const void*, AlphaEntry> g_alpha;
+
+		const char* alpha_class_name(AlphaClass c)
+		{
+			return c == AlphaClass::Binary ? "binary" : c == AlphaClass::Translucent ? "translucent" : "unknown";
+		}
+
+		// Counts the alpha of every texel of the first level no larger than 256
+		// (the top level's soft edges aren't spread further than the game's own
+		// mips spread them): below 16, 16..223, 224 and up. DXT3 / DXT5 alpha
+		// blocks are decoded here (decode_color_block reads colour only).
+		bool alpha_histogram(IDirect3DTexture9* t, const D3DSURFACE_DESC& d, const FormatInfo& fi, uint32_t level_count,
+			uint64_t& zero, uint64_t& mid, uint64_t& solid)
+		{
+			auto count = [&](uint32_t a) { if (a < 16) zero++; else if (a < 224) mid++; else solid++; };
+			uint32_t l = 0;
+			while (l + 1 < level_count && (std::max)(d.Width >> l, d.Height >> l) > 256) l++;
+			const uint32_t w = (std::max)(1u, d.Width >> l), h = (std::max)(1u, d.Height >> l);
+			uint32_t rows, src_row, dst_row;
+			level_layout(fi, w, h, rows, src_row, dst_row);
+			D3DLOCKED_RECT lr = {};
+			if (FAILED(t->LockRect(l, &lr, nullptr, D3DLOCK_READONLY)) || !lr.pBits) return false;
+			if (lr.Pitch < static_cast<INT>(src_row)) { t->UnlockRect(l); return false; }
+			const auto* base = static_cast<const uint8_t*>(lr.pBits);
+			for (uint32_t r = 0; r < rows; r++)
+			{
+				const uint8_t* s = base + static_cast<size_t>(r) * lr.Pitch;
+				if (fi.block)
+				{
+					for (uint32_t bx = 0; bx * fi.src_bytes < src_row; bx++)
+					{
+						const uint8_t* b = s + bx * fi.src_bytes;
+						const uint32_t vis_x = (std::min)(4u, w - (std::min)(w, bx * 4));
+						const uint32_t vis_y = (std::min)(4u, h - (std::min)(h, r * 4));
+						uint8_t a[16];
+						if (d.Format == D3DFMT_DXT1)
+						{
+							// Punch-through: index 3 with c0 <= c1 is transparent.
+							const uint16_t c0 = static_cast<uint16_t>(b[0] | (b[1] << 8));
+							const uint16_t c1 = static_cast<uint16_t>(b[2] | (b[3] << 8));
+							const uint32_t idx = b[4] | (b[5] << 8) | (b[6] << 16) | (static_cast<uint32_t>(b[7]) << 24);
+							for (int k = 0; k < 16; k++)
+								a[k] = (c0 <= c1 && ((idx >> (2 * k)) & 3) == 3) ? 0 : 255;
+						}
+						else if (d.Format == D3DFMT_DXT2 || d.Format == D3DFMT_DXT3)
+						{
+							for (int k = 0; k < 16; k++)
+								a[k] = static_cast<uint8_t>(((b[k / 2] >> ((k & 1) * 4)) & 15) * 17);
+						}
+						else
+						{
+							const uint32_t a0 = b[0], a1 = b[1];
+							uint32_t pal[8] = { a0, a1 };
+							if (a0 > a1)
+								for (int k = 1; k < 7; k++) pal[k + 1] = ((7 - k) * a0 + k * a1) / 7;
+							else
+							{
+								for (int k = 1; k < 5; k++) pal[k + 1] = ((5 - k) * a0 + k * a1) / 5;
+								pal[6] = 0; pal[7] = 255;
+							}
+							uint64_t bits = 0;
+							for (int k = 0; k < 6; k++) bits |= static_cast<uint64_t>(b[2 + k]) << (8 * k);
+							for (int k = 0; k < 16; k++) a[k] = static_cast<uint8_t>(pal[(bits >> (3 * k)) & 7]);
+						}
+						for (uint32_t y = 0; y < vis_y; y++)
+							for (uint32_t x = 0; x < vis_x; x++) count(a[y * 4 + x]);
+					}
+					continue;
+				}
+				for (uint32_t x = 0; x < w; x++)
+				{
+					switch (d.Format)
+					{
+					case D3DFMT_A8R8G8B8: count(s[x * 4 + 3]); break;
+					case D3DFMT_A8L8:     count(s[x * 2 + 1]); break;
+					case D3DFMT_A4R4G4B4: count(((s[x * 2 + 1] >> 4) & 15) * 17); break;
+					case D3DFMT_A1R5G5B5: count((s[x * 2 + 1] & 0x80) ? 255 : 0); break;
+					default:              count(255); break;
+					}
+				}
+			}
+			t->UnlockRect(l);
+			return true;
+		}
+	}
+
+	AlphaClass alpha_class(IDirect3DBaseTexture9* base)
+	{
+		if (!base || base->GetType() != D3DRTYPE_TEXTURE) return AlphaClass::Unknown;
+		auto* t = static_cast<IDirect3DTexture9*>(base);
+		D3DSURFACE_DESC d = {};
+		if (FAILED(t->GetLevelDesc(0, &d)) || d.Pool == D3DPOOL_DEFAULT || (d.Usage & D3DUSAGE_RENDERTARGET))
+			return AlphaClass::Unknown;
+		FormatInfo fi;
+		if (!format_info(d.Format, fi)) return AlphaClass::Unknown;
+
+		const UINT now = frame();
+		const uint32_t levels = t->GetLevelCount();
+		auto it = g_alpha.find(base);
+		if (it != g_alpha.end())
+		{
+			AlphaEntry& e = it->second;
+			if (e.width == d.Width && e.height == d.Height && e.format == d.Format && e.levels == levels)
+			{
+				if (e.checked == now) return e.cls;
+				uint64_t s = 0;
+				if (sample_hash(t, d, fi, s) && s == e.sample)
+				{
+					e.checked = now;
+					return e.cls;
+				}
+			}
+		}
+
+		AlphaEntry e;
+		e.width = d.Width; e.height = d.Height; e.format = d.Format; e.levels = levels; e.checked = now;
+		if (!sample_hash(t, d, fi, e.sample)) return AlphaClass::Unknown;
+
+		// Formats without alpha are opaque: nothing to cut either way.
+		const bool has_alpha = d.Format == D3DFMT_DXT1 || d.Format == D3DFMT_DXT2 || d.Format == D3DFMT_DXT3 ||
+			d.Format == D3DFMT_DXT4 || d.Format == D3DFMT_DXT5 || d.Format == D3DFMT_A8R8G8B8 ||
+			d.Format == D3DFMT_A1R5G5B5 || d.Format == D3DFMT_A4R4G4B4 || d.Format == D3DFMT_A8L8;
+		uint64_t zero = 0, mid = 0, solid = 0;
+		if (has_alpha)
+		{
+			// Unreadable: cached as Unknown (the draw stays a cutout), not retried every draw.
+			if (!alpha_histogram(t, d, fi, levels, zero, mid, solid)) zero = mid = solid = 0;
+			const uint64_t visible = mid + solid;
+			if (visible > 0 && visible * 50 >= zero + visible)
+				e.cls = mid * 2 >= visible ? AlphaClass::Translucent : AlphaClass::Binary;
+		}
+		else e.cls = AlphaClass::Binary;
+
+		shared::common::log("Alpha", std::format("0x{:X} {}x{} fmt {} levels {}: {} clear, {} partial, {} opaque -> {}",
+			reinterpret_cast<uintptr_t>(base), d.Width, d.Height, static_cast<uint32_t>(d.Format), levels,
+			zero, mid, solid, alpha_class_name(e.cls)));
+		g_alpha[base] = e;
+		return e.cls;
+	}
+
 	void on_present()
 	{
 		g_frame_upload_bytes = 0;
+		if (g_alpha.size() > 16384) g_alpha.clear();
 		if (++g_sweep_tick < 60) return;
 		g_sweep_tick = 0;
 

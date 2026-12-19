@@ -5,6 +5,7 @@
 #include "scene_statics.hpp"
 
 #include "shared/common/ffp_state.hpp"
+#include "shared/fnv_exe.hpp"
 
 #pragma comment(lib, "version.lib")
 
@@ -140,6 +141,11 @@ namespace comp::game::nvse_link
 				give_up(std::format("fnv_remix_nvse.dll not loaded (xNVSE is not running). {} Run the game through xNVSE "
 					"6.4.8 or newer and install Data\\NVSE\\Plugins\\fnv_remix_nvse.dll from the same build as this d3d9.dll.",
 					off), fault_report::Fault::XnvseMissing);
+			else if (!fnv_exe::known())
+				// The plugin refuses an executable with no address-table row; a
+				// reinstall would not help.
+				give_up(std::format("fnv_remix_nvse.dll not loaded: FalloutNV.exe is not a supported version (Steam or "
+					"GOG 1.4.0.525), and the plugin refuses it. {}", off), fault_report::Fault::UnknownExe);
 			else if (packed && packed < kXnvse648)
 				give_up(std::format("fnv_remix_nvse.dll not loaded: xNVSE {} is older than 6.4.8 and the plugin refuses it "
 					"-- update xNVSE. {}", xv, off), fault_report::Fault::XnvseOld);

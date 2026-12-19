@@ -20,16 +20,6 @@ namespace comp::game::scopes
 {
 	namespace
 	{
-		// The message a bridge client that forwards remixapi_CameraInfoLensEXT
-		// with its accent, edge and night-tint fields carries in its read-only
-		// data. The image is searched, not the log, so a message written only
-		// at first use is found before the first lens is sent.
-		constexpr const char* kLensMarker = "Forwarding CameraInfoLensEXT";
-		constexpr const char* kLensMarkerFields = "(markings)";
-		constexpr const char* kLensMarkerTexture = "(reticle texture)";
-		constexpr const char* kLensMarkerMarkingColor = "(marking color)";
-		constexpr const char* kLensMarkerGlass = "(parallax, glass)";
-
 		// The lens's id: one lens, always the player's scope.
 		constexpr uint64_t kLensId = 0x4E56534350453031ull;   // "NVSCPE01"
 
@@ -70,6 +60,8 @@ namespace comp::game::scopes
 		constexpr uint32_t HUD_RETICLE_BIT        = 0x40;
 		constexpr uint32_t TILE_VISIBLE           = 0xFA3;   // the trait 0x771700 sets from the mask
 		constexpr uint32_t INPUT_MOUSE_WHEEL_OFF  = 0x1B2C;  // OSInputGlobals: this poll's DIMOUSESTATE lZ
+		constexpr uint32_t INPUT_MOUSE_X_OFF      = 0x1B24;  // OSInputGlobals: this poll's DIMOUSESTATE lX
+		constexpr uint32_t INPUT_MOUSE_Y_OFF      = 0x1B28;  // OSInputGlobals: this poll's DIMOUSESTATE lY
 		constexpr uint32_t PL_OBJECTS_OFF         = 0x08;    // ProcessLists: MobileObject** (the objects array's data)
 		constexpr uint32_t PL_CAPACITY_OFF        = 0x0C;    // u16, the array's capacity
 		constexpr uint32_t PL_BEGIN_OFF           = 0x14;    // u32[4], first index per process level (high, middle-high, ...)
@@ -129,9 +121,6 @@ namespace comp::game::scopes
 
 		bool g_hooked = false;
 		int g_supported = -1;           // -1 not decided yet
-		bool g_texture_supported = false; // the bridge forwards referenceMagnification and reticleTexture
-		bool g_marking_color_supported = false; // the bridge forwards markingColor, markingRadiance, markingOpacity
-		bool g_glass_supported = false; // the bridge forwards parallaxDistance, glareStrength, dirtStrength
 		bool g_pushed_enable = false;
 		uint32_t g_logged_form = 0;
 		uint8_t g_logged_mods = 0xFF;
@@ -292,29 +281,20 @@ namespace comp::game::scopes
 			shared::common::log("Scopes", msg, type, notice);
 		}
 
-		// The bridge client forwards the lens. Decided once the client and the
-		// Remix API are up.
+		// The bridge and the runtime read the lens. Decided once the Remix API is
+		// up. The lens travels on the fallback camera, so it needs that too.
 		bool supported()
 		{
 			if (g_supported >= 0) return g_supported == 1;
-			if (!shared::globals::d3d9_chain_module || !shared::common::remix_api::is_initialized()) return false;
-			const bool found = api::bridge_client_has_line(kLensMarker, kLensMarkerFields);
-			const bool ok = found && shared::common::remix_api::get().m_bridge.SetupCamera;
+			if (!shared::common::remix_api::is_initialized()) return false;
+			const bool ok = api::struct_revision(REMIXAPI_FUNCTION_SETUP_CAMERA, REMIXAPI_STRUCT_TYPE_CAMERA_INFO_LENS_EXT) != 0 &&
+				api::fallback_camera_supported() && shared::common::remix_api::get().m_bridge.SetupCamera;
 			g_supported = ok ? 1 : 0;
-			g_texture_supported = ok && api::bridge_client_has_line(kLensMarker, kLensMarkerTexture);
-			g_marking_color_supported = ok && api::bridge_client_has_line(kLensMarker, kLensMarkerMarkingColor);
-			g_glass_supported = ok && api::bridge_client_has_line(kLensMarker, kLensMarkerGlass);
-			if (ok)
-				log(g_texture_supported
-					? "the bridge client forwards reticle textures and first-focal-plane reticles"
-					: "the bridge client does not forward reticle textures (older runtime): entries keep their drawn "
-					  "reticle in the second focal plane");
 			log(ok
-				? std::format("the bridge client forwards CameraInfoLensEXT with its markings field -- scoped weapons "
-					"aim through a path-traced lens ({}; lens files in {})", cfg().fit_lens ? "placed from the weapon's "
-					"mesh" : "lens files' geometry only", session_files::utf8(data::folder()))
-				: "the bridge client does NOT forward CameraInfoLensEXT with its markings field (older runtime) -- "
-				  "scopes are the game's own",
+				? std::format("the runtime draws lenses -- scoped weapons aim through a path-traced lens ({}; lens files in {})",
+					cfg().fit_lens ? "placed from the weapon's mesh" : "lens files' geometry only",
+					session_files::utf8(data::folder()))
+				: "this Remix runtime does not draw lenses -- scopes are the game's own",
 				ok ? shared::common::LOG_TYPE::LOG_TYPE_STATUS : shared::common::LOG_TYPE::LOG_TYPE_WARN, false);
 			return ok;
 		}
@@ -614,7 +594,7 @@ namespace comp::game::scopes
 		// ---- The lens placed from the weapon's mesh ([Scopes] FitLens) -----------
 
 		// How a weapon's lens geometry was chosen.
-		enum class Source : uint8_t { None, FileConfirmed, Fitted, FileMeshCheck, FilePathCheck };
+		enum class Source : uint8_t { None, FileConfirmed, Fitted, FileMeshCheck, FilePathCheck, FileForced };
 
 		// Whether a weapon (with its mods) aims through a lens, and that lens.
 		struct Verdict
@@ -704,8 +684,9 @@ namespace comp::game::scopes
 			data::Lens l;
 			if (!data::resolve(h.form_id, h.mods, l, section) || l.fit == data::kFitOff) return false;
 			// The entry's Models: a weapon drawn with another first-person model
-			// (a mesh replacer's record edit) keeps the game's own scope.
-			if (l.models[0])
+			// (a mesh replacer's record edit) keeps the game's own scope, unless
+			// the entry says Fit = force.
+			if (l.models[0] && l.fit != data::kFitForce)
 			{
 				std::string drawn[2];
 				const int n = fp_models(h.weap, h.mods, drawn);
@@ -993,12 +974,54 @@ namespace comp::game::scopes
 			__except (EXCEPTION_EXECUTE_HANDLER) { g_faults++; }
 		}
 
+		// [Scopes] AimSensitivity / AimSensitivityByZoom: the factor on this
+		// poll's mouse movement while a lens is up aimed, in play with no menu
+		// and the Pip-Boy closed (the NVSE link's facts; without them, none).
+		// 1 = unchanged. Only this poll's deltas are scaled, so nothing needs
+		// restoring when the lens goes down.
+		double aim_look_scale()
+		{
+			const auto& c = cfg();
+			if (c.aim_sensitivity == 1.0f && !c.aim_sensitivity_by_zoom) return 1.0;
+			const FnvRemixFacts& f = nvse_link::facts();
+			if (!f.ready || f.loading || f.game_state != FNVR_GS_IN_GAME || f.pipboy != FNVR_PB_CLOSED || f.top_menu != 0)
+				return 1.0;
+			double k = c.aim_sensitivity;
+			if (c.aim_sensitivity_by_zoom && std::isfinite(g_zoom) && g_zoom > 1.0f) k /= g_zoom;
+			return std::isfinite(k) && k > 0.0 ? k : 1.0;
+		}
+
+		// The scaled mouse movement's fractions, carried to the next poll so slow
+		// movement is not lost to rounding; dropped once the scale is off.
+		double g_look_rest[2] = { 0.0, 0.0 };
+
 		// While a lens is up, the mouse wheel zooms it: this poll's wheel delta
-		// is taken and the game sees none.
+		// is taken and the game sees none. The mouse movement is scaled by
+		// aim_look_scale().
 		void __fastcall poll_hk(void* osig, void* edx)
 		{
 			g_orig_poll(osig, edx);
-			if (!osig || !lens_aimed_recent() || !active()) return;
+			const bool lens_up = osig && lens_aimed_recent() && active();
+			const double look = lens_up ? aim_look_scale() : 1.0;
+			if (look == 1.0) g_look_rest[0] = g_look_rest[1] = 0.0;
+			if (!lens_up) return;
+			if (look != 1.0)
+			{
+				__try
+				{
+					auto* b = static_cast<uint8_t*>(osig);
+					long* axes[2] = { reinterpret_cast<long*>(b + INPUT_MOUSE_X_OFF),
+						reinterpret_cast<long*>(b + INPUT_MOUSE_Y_OFF) };
+					for (int i = 0; i < 2; i++)
+					{
+						const double v = static_cast<double>(*axes[i]) * look + g_look_rest[i];
+						const double whole = std::trunc(v);
+						g_look_rest[i] = v - whole;
+						*axes[i] = static_cast<long>(whole);
+					}
+				}
+				__except (EXCEPTION_EXECUTE_HANDLER) { g_faults++; }
+			}
 			const int bright_vk = cfg().brightness_key;
 			const bool bright = bright_vk > 0 && bright_vk < 0xFF && (GetAsyncKeyState(bright_vk) & 0x8000) != 0;
 			__try
@@ -2140,6 +2163,38 @@ namespace comp::game::scopes
 		std::string g_status = "no scoped weapon equipped";
 		uint32_t g_status_gen = 0;
 
+		// ---- The editor's lens overlay -----------------------------------------------
+
+		// The lens as it last went out (render frame) and the camera it went
+		// out with; recorded only while the overlay is on.
+		struct Overlay
+		{
+			bool on = false;
+			bool have = false;
+			UINT frame = 0;
+			remixapi_CameraInfoLensEXT lens = {};
+			D3DMATRIX view = {};
+			D3DMATRIX proj = {};
+			double k = 1.0;                       // render units per entry unit
+			editor::Part part = editor::Part::None;
+			ULONGLONG part_ms = 0;                // when the part's field last changed
+		};
+		Overlay g_ov;
+		constexpr ULONGLONG kOverlayHighlightMs = 1500;
+
+		void overlay_capture(const D3DMATRIX& view, const remixapi_CameraInfoLensEXT& lo, double k)
+		{
+			const float* proj = game::get_renderer_matrix(RENDERER_PROJ_OFF);
+			if (!proj) return;
+			g_ov.proj = stable_origin::device_projection(*reinterpret_cast<const D3DMATRIX*>(proj));
+			g_ov.view = view;
+			g_ov.lens = lo;
+			g_ov.lens.pNext = nullptr;
+			g_ov.k = k;
+			g_ov.frame = api::frame();
+			g_ov.have = true;
+		}
+
 		void set_status(std::string s)
 		{
 			if (s == g_status) return;
@@ -2196,6 +2251,7 @@ namespace comp::game::scopes
 			f.glare = l.glare;
 			f.dirt = l.dirt;
 			f.grain = l.grain;
+			f.force_geometry = l.fit == data::kFitForce;
 			strncpy_s(g_ed_texture, l.reticle_texture, _TRUNCATE);
 			strncpy_s(g_ed_models, l.models, _TRUNCATE);
 			f.combination = combination;
@@ -2242,7 +2298,9 @@ namespace comp::game::scopes
 			l.dirt = f.dirt;
 			l.grain = f.grain;
 			strncpy_s(l.reticle_texture, g_ed_texture, _TRUNCATE);
-			l.fit = g_ed_fit;
+			// Force geometry on: Fit = force. Turned off: Fit = file (the
+			// geometry stays the author's, checked against the mesh).
+			l.fit = f.force_geometry ? data::kFitForce : g_ed_fit == data::kFitForce ? data::kFitFile : g_ed_fit;
 			// Models keeps the entry's and adds the model the weapon is drawn
 			// with now.
 			strncpy_s(l.models, g_ed_models, _TRUNCATE);
@@ -2511,6 +2569,14 @@ namespace comp::game::scopes
 				decision = "no lens: no scope presets are installed (the lens folder is empty), so the weapon keeps the game's scope";
 			else if (entry.fit == data::kFitOff)
 				decision = "no lens: the entry keeps the game's scope (Fit = off)";
+			else if (entry.fit == data::kFitForce && entry.geometry_given)
+			{
+				// The author's geometry whatever the mesh says: for a scope
+				// the fit and the mesh check both turn down.
+				src = Source::FileForced;
+				decision = "file geometry, forced (Fit = force): no check against the mesh or the entry's Models; the lens "
+					"may not sit on this weapon's scope";
+			}
 			else if (!f.have_mesh)
 			{
 				const bool listed = !entry.models[0] || nd == 0 || data::lists_model(entry, drawn[0]);
@@ -2592,7 +2658,8 @@ namespace comp::game::scopes
 				line += decision + deltas;
 				const bool fallback = f.status == FitStatus::Fallback;
 				if (fallback) line += "; the game's own scope stays";
-				log(line, fallback ? shared::common::LOG_TYPE::LOG_TYPE_WARN : shared::common::LOG_TYPE::LOG_TYPE_DEFAULT);
+				log(line, fallback || src == Source::FileForced ? shared::common::LOG_TYPE::LOG_TYPE_WARN
+					: shared::common::LOG_TYPE::LOG_TYPE_DEFAULT);
 				if (shared::common::log_verbose() && f.have_mesh)
 				{
 					log(std::format("fit mesh: {}", f.mesh_why));
@@ -2643,12 +2710,21 @@ namespace comp::game::scopes
 		}
 
 		// The verdict the hooks see: the session's for the held weapon, moved on
-		// only while not aiming or when the weapon or its mods change.
+		// only while not aiming or when the weapon or its mods change. While
+		// aiming, a new decision that keeps the weapon a lens (an editor edit,
+		// a reload) still moves the lens's values on: the hooks only ask
+		// whether there is a lens, and that answer stays.
 		void latch(const Held& h)
 		{
 			const bool target = h.weap && h.shown && !h.optic;
 			const uint64_t key = target ? fit_key(h.form_id, h.mods) : ~0ull;
-			if (key == g_latched_key && h.aiming) return;
+			if (key == g_latched_key && h.aiming)
+			{
+				if (g_latched.usable)
+					if (const auto it = g_verdicts.find(key); it != g_verdicts.end() && it->second.usable)
+						g_latched = it->second;
+				return;
+			}
 			g_latched_key = key;
 			const auto it = g_verdicts.find(key);
 			g_latched = it != g_verdicts.end() ? it->second : Verdict{};
@@ -2853,7 +2929,7 @@ namespace comp::game::scopes
 			"not zoom the lens");
 		log(std::format("hooks installed (scope attach @0x{:X}, scoped state @0x{:X}, ironsights anims @0x{:X}, "
 			"SetAiming @0x{:X} / @0x{:X}, UpdateFOV @0x{:X}, HUD reticle @0x{:X}, scope night vision @0x{:X}, input "
-			"poll @0x{:X}); active once the bridge forwards CameraInfoLensEXT", a.scope_model_attach.addr,
+			"poll @0x{:X}); active once the runtime draws lenses", a.scope_model_attach.addr,
 			a.scope_set_visible.addr, a.weap_use_1st_is_anims.addr, a.aim_cull_model_call.addr,
 			a.aim_scope_mod_call.addr, a.fov_zoom_aiming_call.addr, a.hud_sighting_call.addr,
 			a.nv_scope_flag_call.addr, a.input_poll.addr),
@@ -3168,43 +3244,34 @@ namespace comp::game::scopes
 		// while locked.
 		lo.markings = static_cast<uint32_t>(l.markings & 1) |
 			(locked ? static_cast<uint32_t>(l.markings & 2) | (cfg().rangefinder_all ? 2u : 0u) : 0u);
-		if (g_texture_supported)
+		// First focal plane: the reticle keeps its size at the default
+		// magnification and grows with the zoom from there.
+		if (l.reticle_plane == 1)
 		{
-			// First focal plane: the reticle keeps its size at the default
-			// magnification and grows with the zoom from there.
-			if (l.reticle_plane == 1)
-			{
-				lo.lensFlags |= REMIXAPI_CAMERA_LENS_FLAG_FIRST_FOCAL_PLANE;
-				lo.referenceMagnification = magnification;
-			}
-			if (const wchar_t* tex = reticle_texture_path(l.reticle_texture))
-			{
-				lo.reticle = REMIXAPI_CAMERA_LENS_RETICLE_TEXTURE;
-				lo.reticleTexture = tex;
-			}
+			lo.lensFlags |= REMIXAPI_CAMERA_LENS_FLAG_FIRST_FOCAL_PLANE;
+			lo.referenceMagnification = magnification;
 		}
-		if (g_marking_color_supported)
+		if (const wchar_t* tex = reticle_texture_path(l.reticle_texture))
 		{
-			// Markings take the entry's color, else [Scopes] MarkingColor.
-			const float* mc = l.marking_color_set ? l.marking_color : cfg().marking_color;
-			lo.markingColor = { mc[0], mc[1], mc[2] };
-			lo.markingRadiance = l.marking_color_set ? l.marking_radiance : cfg().marking_radiance;
-			lo.markingOpacity = std::clamp(l.marking_opacity, 0.0f, 1.0f);
+			lo.reticle = REMIXAPI_CAMERA_LENS_RETICLE_TEXTURE;
+			lo.reticleTexture = tex;
 		}
-		if (g_glass_supported)
-		{
-			// Parallax: the entry's distance, else 100 m on telescopic scopes
-			// and none on reflex sights; meters to render units.
-			const double meters = l.parallax_m >= 0.0f ? l.parallax_m : (l.kind == 0 ? kParallaxDefaultM : 0.0);
-			lo.parallaxDistance = cfg().parallax ? static_cast<float>(meters * 100.0 * s / kCmPerUnit) : 0.0f;
-			lo.glareStrength = cfg().glass_effects ? std::clamp(l.glare >= 0.0f ? l.glare : cfg().glare_strength, 0.0f,
-				1.0f) : 0.0f;
-			lo.dirtStrength = cfg().glass_effects ? std::clamp(l.dirt >= 0.0f ? l.dirt : cfg().dirt_strength, 0.0f, 1.0f)
-				: 0.0f;
-			// Grain = off: no film grain on the lens (runtimes without the
-			// bit ignore it).
-			if (!l.grain) lo.lensFlags |= REMIXAPI_CAMERA_LENS_FLAG_NO_GRAIN;
-		}
+		// Markings take the entry's color, else [Scopes] MarkingColor.
+		const float* mc = l.marking_color_set ? l.marking_color : cfg().marking_color;
+		lo.markingColor = { mc[0], mc[1], mc[2] };
+		lo.markingRadiance = l.marking_color_set ? l.marking_radiance : cfg().marking_radiance;
+		lo.markingOpacity = std::clamp(l.marking_opacity, 0.0f, 1.0f);
+		// Parallax: the entry's distance, else 100 m on telescopic scopes
+		// and none on reflex sights; meters to render units.
+		const double meters = l.parallax_m >= 0.0f ? l.parallax_m : (l.kind == 0 ? kParallaxDefaultM : 0.0);
+		lo.parallaxDistance = cfg().parallax ? static_cast<float>(meters * 100.0 * s / kCmPerUnit) : 0.0f;
+		lo.glareStrength = cfg().glass_effects ? std::clamp(l.glare >= 0.0f ? l.glare : cfg().glare_strength, 0.0f,
+			1.0f) : 0.0f;
+		lo.dirtStrength = cfg().glass_effects ? std::clamp(l.dirt >= 0.0f ? l.dirt : cfg().dirt_strength, 0.0f, 1.0f)
+			: 0.0f;
+		// Grain = off: no film grain on the lens (runtimes without the
+		// bit ignore it).
+		if (!l.grain) lo.lensFlags |= REMIXAPI_CAMERA_LENS_FLAG_NO_GRAIN;
 
 		auto& bridge = shared::common::remix_api::get().m_bridge;
 		if (!g_pushed_enable && bridge.SetConfigVariable)
@@ -3221,6 +3288,9 @@ namespace comp::game::scopes
 				(cfg().align_aim ? "the eye point" : "the engine's sighting node") : "the main camera",
 				g_faults ? std::format("; {} reads faulted since startup", g_faults) : std::string()));
 		}
+
+		// The editor's overlay shows the lens even while it is held back below.
+		if (g_ov.on && !h.optic) overlay_capture(device_view, lo, k);
 
 		// A telescopic scope at the hip or during the aim-in is held back while
 		// no light reaches the camera through it; a locked aim always sends it.
@@ -3345,12 +3415,10 @@ namespace comp::game::scopes
 			const int section = g_fields.combination ? g_ed_mods : data::kBase;
 			data::Lens l = lens_from_fields();
 			// A geometry value moved by hand: the file's geometry takes over
-			// from the mesh's.
-			if (cfg().fit_lens && geometry_differs(l, g_ed_effective))
-			{
-				g_ed_fit = data::kFitFile;
+			// from the mesh's (Fit = force stays).
+			if (l.fit != data::kFitForce && cfg().fit_lens && geometry_differs(l, g_ed_effective))
 				l.fit = data::kFitFile;
-			}
+			g_ed_fit = l.fit;
 			if (!data::set(g_ed_form, section, l)) return;
 			g_ed_effective = l;
 			g_fit_gen++;
@@ -3457,6 +3525,170 @@ namespace comp::game::scopes
 		{
 			count = g_node_count;
 			return g_node_labels;
+		}
+
+		void overlay(bool on)
+		{
+			if (on == g_ov.on) return;
+			g_ov.on = on;
+			g_ov.have = false;
+			g_ov.part = Part::None;
+		}
+
+		void overlay_touch(Part part)
+		{
+			if (!g_ov.on) return;
+			g_ov.part = part;
+			g_ov.part_ms = GetTickCount64();
+		}
+
+		void overlay_draw()
+		{
+			if (!g_ov.on) return;
+			ImDrawList* dl = ImGui::GetForegroundDrawList();
+			const ImVec2 screen = ImGui::GetIO().DisplaySize;
+			const ImU32 kText = IM_COL32(255, 255, 255, 230);
+			const ImU32 kShadow = IM_COL32(0, 0, 0, 200);
+			const auto text = [&](ImVec2 at, ImU32 col, const std::string& s) {
+				dl->AddText(ImVec2(at.x + 1.0f, at.y + 1.0f), kShadow, s.c_str());
+				dl->AddText(at, col, s.c_str());
+			};
+			const float line_h = ImGui::GetTextLineHeightWithSpacing();
+			ImVec2 legend = { 16.0f, 16.0f };
+			const auto legend_line = [&](ImU32 col, const std::string& s) {
+				text(legend, col, s);
+				legend.y += line_h;
+			};
+			legend_line(kText, std::string("Lens overlay: ") + g_status);
+
+			// The lens must have gone out within the last two frames.
+			const remixapi_CameraInfoLensEXT& lo = g_ov.lens;
+			if (!g_ov.have || static_cast<UINT>(api::frame() - g_ov.frame) > 2u || screen.x <= 0.0f || screen.y <= 0.0f)
+			{
+				legend_line(IM_COL32(255, 200, 80, 230), "No lens to show: aim the weapon (or hold it at the hip with "
+					"[Scopes] LensAlways), in first person. A weapon the fit turns down needs Force this geometry.");
+				return;
+			}
+
+			const Part active = GetTickCount64() - g_ov.part_ms < kOverlayHighlightMs ? g_ov.part : Part::None;
+			const auto lit = [&](Part p) { return active == Part::All || active == p; };
+			const auto color = [&](Part p, int r, int g, int b) {
+				const int a = lit(p) ? 255 : (active == Part::None ? 220 : 110);
+				return lit(p) ? IM_COL32((std::min)(255, r + 80), (std::min)(255, g + 80), (std::min)(255, b + 80), a)
+					: IM_COL32(r, g, b, a);
+			};
+			const auto thick = [&](Part p) { return lit(p) ? 4.0f : 1.5f; };
+
+			// Render frame -> view space (row vectors), clipped at a near plane,
+			// then the projection.
+			const D3DMATRIX& v = g_ov.view;
+			const D3DMATRIX& pm = g_ov.proj;
+			const double z_near = 0.05 * stable_origin::scale();
+			const auto to_view = [&](V3 p) {
+				return V3{ p.x * v.m[0][0] + p.y * v.m[1][0] + p.z * v.m[2][0] + v.m[3][0],
+					p.x * v.m[0][1] + p.y * v.m[1][1] + p.z * v.m[2][1] + v.m[3][1],
+					p.x * v.m[0][2] + p.y * v.m[1][2] + p.z * v.m[2][2] + v.m[3][2] };
+			};
+			const auto to_screen = [&](V3 q) {
+				const double cx = q.x * pm.m[0][0] + q.y * pm.m[1][0] + q.z * pm.m[2][0] + pm.m[3][0];
+				const double cy = q.x * pm.m[0][1] + q.y * pm.m[1][1] + q.z * pm.m[2][1] + pm.m[3][1];
+				const double cw = q.x * pm.m[0][3] + q.y * pm.m[1][3] + q.z * pm.m[2][3] + pm.m[3][3];
+				const double w = cw > 1e-9 ? cw : 1e-9;
+				return ImVec2(static_cast<float>((cx / w * 0.5 + 0.5) * screen.x),
+					static_cast<float>((0.5 - cy / w * 0.5) * screen.y));
+			};
+			const auto segment = [&](V3 a, V3 b, ImU32 col, float t) {
+				V3 va = to_view(a), vb = to_view(b);
+				if (va.z < z_near && vb.z < z_near) return;
+				if (va.z < z_near) va = add(va, mul(sub(vb, va), (z_near - va.z) / (vb.z - va.z)));
+				else if (vb.z < z_near) vb = add(vb, mul(sub(va, vb), (z_near - vb.z) / (va.z - vb.z)));
+				dl->AddLine(to_screen(va), to_screen(vb), col, t);
+			};
+			const auto point = [&](V3 p, ImU32 col, float r, const std::string& label) {
+				const V3 q = to_view(p);
+				if (q.z < z_near) return false;
+				const ImVec2 s = to_screen(q);
+				dl->AddCircleFilled(s, r, col);
+				if (!label.empty()) text(ImVec2(s.x + r + 4.0f, s.y - line_h * 0.5f), col, label);
+				return true;
+			};
+
+			V3 axis = { lo.axis.x, lo.axis.y, lo.axis.z };
+			V3 up = { lo.up.x, lo.up.y, lo.up.z };
+			if (!unit(axis)) return;
+			up = sub(up, mul(axis, dot(up, axis)));
+			if (!unit(up)) return;
+			const V3 right = { axis.y * up.z - axis.z * up.y, axis.z * up.x - axis.x * up.z, axis.x * up.y - axis.y * up.x };
+			const V3 eyepiece = { lo.eyepieceCenter.x, lo.eyepieceCenter.y, lo.eyepieceCenter.z };
+			const V3 objective = add(eyepiece, mul(axis, lo.objectiveDistance));
+			const V3 eye = sub(eyepiece, mul(axis, lo.eyeRelief));
+			const double k = g_ov.k > 0.0 ? g_ov.k : 1.0;
+
+			// A circle of radius r around c across the axis, offset by `dx` radii
+			// along `right`.
+			const auto circle = [&](V3 c, double r, double dx, ImU32 col, float t) {
+				constexpr int kSegments = 64;
+				V3 prev = {};
+				for (int i = 0; i <= kSegments; i++)
+				{
+					const double a = 6.283185307179586 * i / kSegments;
+					const V3 p = add(c, add(mul(right, r * (dx + std::cos(a))), mul(up, r * std::sin(a))));
+					if (i) segment(prev, p, col, t);
+					prev = p;
+				}
+			};
+
+			// The eyepiece: its aperture (circle, rectangle or two circles).
+			const double er = lo.eyepieceRadius;
+			const ImU32 eye_col = color(Part::EyepieceRadius, 60, 200, 255);
+			const float eye_t = (std::max)(thick(Part::EyepieceRadius), thick(Part::Eyepiece));
+			if (lo.aperture == REMIXAPI_CAMERA_LENS_APERTURE_RECTANGLE)
+			{
+				const double hw = er * lo.apertureAspect;
+				const V3 c[4] = { add(eyepiece, add(mul(right, -hw), mul(up, -er))),
+					add(eyepiece, add(mul(right, hw), mul(up, -er))), add(eyepiece, add(mul(right, hw), mul(up, er))),
+					add(eyepiece, add(mul(right, -hw), mul(up, er))) };
+				for (int i = 0; i < 4; i++) segment(c[i], c[(i + 1) & 3], eye_col, eye_t);
+			}
+			else if (lo.aperture == REMIXAPI_CAMERA_LENS_APERTURE_BINOCULAR)
+			{
+				circle(eyepiece, er, -lo.apertureAspect, eye_col, eye_t);
+				circle(eyepiece, er, lo.apertureAspect, eye_col, eye_t);
+			}
+			else circle(eyepiece, er, 0.0, eye_col, eye_t);
+			// The eyepiece radius as a spoke along `right`.
+			segment(eyepiece, add(eyepiece, mul(right, er)), eye_col, thick(Part::EyepieceRadius));
+			point(eyepiece, color(Part::Eyepiece, 60, 200, 255), lit(Part::Eyepiece) ? 6.0f : 4.0f,
+				std::format("eyepiece r {:.2f}", er / k));
+
+			// The objective, its radius, and the axis from the eye point through it.
+			const ImU32 obj_col = color(Part::ObjectiveRadius, 255, 80, 220);
+			circle(objective, lo.objectiveRadius, 0.0, obj_col, thick(Part::ObjectiveRadius));
+			segment(objective, add(objective, mul(right, lo.objectiveRadius)), obj_col, thick(Part::ObjectiveRadius));
+			point(objective, color(Part::ObjectiveDistance, 255, 80, 220), lit(Part::ObjectiveDistance) ? 6.0f : 4.0f,
+				std::format("objective d {:.2f} r {:.2f}", lo.objectiveDistance / k, lo.objectiveRadius / k));
+			const ImU32 axis_col = color(Part::Axis, 255, 220, 60);
+			segment(eye, objective, axis_col, thick(Part::Axis));
+			segment(objective, add(objective, mul(axis, (std::max)(lo.objectiveDistance * 0.5, er * 4.0))), axis_col,
+				thick(Part::Axis));
+			if (lit(Part::ObjectiveDistance))
+				segment(eyepiece, objective, color(Part::ObjectiveDistance, 255, 80, 220), thick(Part::ObjectiveDistance));
+
+			// The reticle's up direction.
+			segment(eyepiece, add(eyepiece, mul(up, er * 1.6)), color(Part::Up, 80, 255, 120), thick(Part::Up));
+
+			// The eye point: on the camera once the aim is aligned, so it may not
+			// be on screen; the legend gives the camera's distance from it.
+			const ImU32 relief_col = color(Part::EyeRelief, 255, 150, 40);
+			if (lit(Part::EyeRelief)) segment(eye, eyepiece, relief_col, thick(Part::EyeRelief));
+			point(eye, relief_col, lit(Part::EyeRelief) ? 6.0f : 4.0f, std::format("eye point (relief {:.2f})",
+				lo.eyeRelief / k));
+			const V3 cam = view_position(v);
+			const V3 off = mul(sub(cam, eye), 1.0 / k);
+			const double along = dot(off, axis);
+			legend_line(relief_col, std::format("Camera from the eye point: {:.2f} along the axis, {:.2f} across (entry "
+				"units)", along, len(sub(off, mul(axis, along)))));
+			legend_line(kText, "Cyan eyepiece, yellow axis, green up, magenta objective, orange eye point.");
 		}
 	}
 }

@@ -96,8 +96,8 @@ namespace shared::common
 			int evict_frames = 900;
 			// Frames an unreferenced uploaded texture is kept for reuse.
 			int texture_evict_frames = 1800;
-			// Hand game textures to Remix by reference (remixapi_ImportD3D9Texture,
-			// exported by the bridge) instead of reading their pixels and uploading
+			// Hand game textures to Remix by reference (ImportD3D9TextureVNext
+			// with IN_PLACE, Remix API 1.13) instead of reading their pixels and uploading
 			// them with CreateTexture. Per texture, anything the import can't take
 			// keeps the upload path (api_textures.cpp).
 			bool import_d3d9_textures = true;
@@ -214,6 +214,11 @@ namespace shared::common
 			// glow, alpha cutout or vertex colour), to tell a material problem
 			// from a placement one. New meshes only.
 			bool statics_debug_plain_material = false;
+			// Draw capture: a lit draw blending additively / as a multiply with
+			// its geometry's own NiAlphaProperty (multiply or additive glass:
+			// Rex's brain dome, the Q-35's coils) is drawn with that blend
+			// instead of dropped as a raster light pass (material::own_blend).
+			bool capture_own_blend = true;
 
 			// Time the scene statics' seed pass may take per frame, microseconds
 			// (members of the loaded scene graph recorded without a draw).
@@ -243,6 +248,11 @@ namespace shared::common
 			// INVSRCALPHA) only; additive and other factors (effects) go through
 			// draw capture.
 			int scene_claim_alpha_blend = 2;
+			// [RemixApi] TranslucentBlendTest: a blended + alpha-tested draw whose
+			// albedo is mostly partly transparent (glass: Rex's brain dome, the
+			// Q-35's coils) keeps its blend instead of becoming a cutout at alpha
+			// 128, which cut such glass away completely (material::blend_test_as_cutout).
+			bool translucent_blend_test = true;
 			// Decals get REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_STATIC (DYNAMIC for
 			// the dynamic-decal flag or a moving draw) on every world path
 			// (scene statics, draw capture, unlit; api_material decal_of): the
@@ -315,10 +325,23 @@ namespace shared::common
 			// the glow, tinted by MaterialColor). 0 = lit, no glow.
 			// Additive draws get none (the runtime already makes them emissive).
 			float unlit_emissive_intensity = 1.0f;
+			// Emissive tuning (docs/light-tuning.md): the [Route] constants and
+			// texture gains of Data\Config\NewVegasRTX\Emissive\ on the glow and
+			// unlit materials in interior cells.
+			bool emissive_tuning = true;
 			// One [RemixApi] "unlit draw" line per distinct draw (texture, UV
 			// transform, vertex colour, MaterialColor, blend, decision), at most
 			// 256 a session.
 			bool unlit_debug_log = false;
+
+			// Effect-shader membranes on skinned actors (comp/game/api_membrane.cpp):
+			// the glowing film of a plasma kill's goo and of the laser / alien
+			// disintegration, sent as one more instance of the actor's geometry
+			// with the effect's colours per vertex; and the effect's additive GPU
+			// particles (comp/game/api_gpu_particles.cpp). Off: those draws keep
+			// the routes they had before (the film pass is not drawn, the
+			// particles are rasterised, untraced).
+			bool effect_membranes = true;
 
 			// First-person API draws (arms, weapon, unlit FX) carry the
 			// VIEW_MODEL category and the frame's viewmodel projection goes to
@@ -369,6 +392,15 @@ namespace shared::common
 			bool enabled = true;
 		} skinning;
 
+		struct compatibility_settings
+		{
+			// Skip a render pass whose geometry pointer lies inside
+			// FalloutNV.exe: the pass was freed and its memory reused (issue
+			// #129, JIP LN + Johnny Guitar water reflections). A real
+			// NiGeometry is always on the heap.
+			bool skip_stale_render_passes = true;
+		} compatibility;
+
 		struct lights_settings
 		{
 			bool enabled = true;
@@ -377,6 +409,11 @@ namespace shared::common
 			int effect_forward = 1;           // the Pip-Boy light: units ahead of the eye
 			int effect_third_person_forward = 20;   // the Pip-Boy light in third person: units ahead of the engine's position
 			int follower_intensity_percent = 100;  // the Pip-Boy light: extra multiplier
+			// Light tuning (docs/light-tuning.md): the rule files in
+			// Data\Config\NewVegasRTX\Lights\ for placed interior lights.
+			bool tuning = true;
+			bool tuning_cell_rules = false;        // also the files' [Cell] gains (a prediction until checked in game)
+			std::string solo;                      // debug: the solo filter at startup ("" = off; see light_tuning.hpp)
 		} lights;
 
 		struct diagnostics_settings
@@ -384,6 +421,9 @@ namespace shared::common
 			bool enabled = false;
 			int delay_ms = 300000;
 			int log_frames = 3;
+			// The light dump (light_tuning.hpp) once each interior cell has
+			// settled: rtx-remix\logs\lightdumps\<cell>.json.
+			bool light_dump = false;
 			// Logs every pixel shader's hash and draw-shape fingerprint on first
 			// sight to ps_harvest.log, to identify UI and keep-diffuse shaders.
 			bool harvest_ps = false;
@@ -456,6 +496,10 @@ namespace shared::common
 		struct sun_cycle_settings
 		{
 			bool enabled = true;
+			// rtx.atmosphere.sunSize = the game's disc size x this; 0 leaves sunSize to Remix.
+			float disc_size_scale = 1.0f;
+			// rtx.atmosphere.sunShadowSoftnessDeg while the disc follows the game; 0 leaves it to Remix.
+			float shadow_softness_deg = 0.27f;
 		} sun_cycle;
 
 		struct moon_cycle_settings
@@ -539,7 +583,7 @@ namespace shared::common
 			// Aiming a scoped weapon with a lens raises it in its ironsights
 			// pose and the runtime draws the lens in the scope, without the 2D
 			// overlay, the hidden weapon, the scissor or the zoom. Needs a
-			// runtime whose bridge forwards remixapi_CameraInfoLensEXT; with
+			// runtime and bridge that read remixapi_CameraInfoLensEXT; with
 			// another runtime, or off, scopes are the game's own.
 			bool path_traced = true;
 			// FitLens: the lens is placed from the weapon's loaded mesh; a lens
@@ -609,6 +653,11 @@ namespace shared::common
 			// whose entry gives no MarkingColor: the red of the gauss labels.
 			float marking_color[3] = { 1.0f, 0.0f, 0.0f };
 			float marking_radiance = 2.0f;
+			// The mouse look's factor while a lens is up aimed (in play, no
+			// menu), 1 = unchanged; with aim_sensitivity_by_zoom also divided by
+			// the lens's magnification.
+			float aim_sensitivity = 1.0f;
+			bool aim_sensitivity_by_zoom = false;
 		} scopes;
 
 		// [WeaponMotion]: the first-person weapon's own motion while aiming
@@ -641,6 +690,31 @@ namespace shared::common
 			// How often the runtime refreshes the thumbnail during play, in ms.
 			int refresh_ms = 1500;
 		} save_screenshots;
+
+		// [ScreenEffects]: the game's image-space values (its ImageSpace and
+		// ImageSpace modifier records) handed to the fnv_imagespace RemixFX
+		// effect and the runtime's colour grade (game/imagespace.*).
+		struct screen_effects_settings
+		{
+			// Short screen effects (fades, blur, double vision, radial blur,
+			// the tint of scopes, chems and injuries) drive the effect.
+			bool enabled = true;
+			// The weather's and location's own look (saturation, contrast,
+			// brightness, tint) goes to the runtime's colour grade.
+			bool game_look = false;
+			// 0..1: how much of that look (0 = none, 1 = the game's values).
+			float game_look_strength = 1.0f;
+			// The effect's glow on bright parts of the picture, sized like
+			// the game's. Remix's own bloom is a separate setting.
+			bool glow = false;
+			// Multiplies the game's glow amount.
+			float glow_strength = 1.0f;
+			// Keep the effect on with the Medium and Low graphics presets,
+			// which turn the optional post effects off.
+			bool all_presets = true;
+			// Log the raw values every 100 ms while a short effect plays.
+			bool log_values = false;
+		} screen_effects;
 
 	private:
 		std::string ini_path_;

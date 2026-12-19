@@ -1,8 +1,11 @@
 #include "std_include.hpp"
+#include "light_tuning.hpp"
 #include "api_material.hpp"
+#include "alpha_flags.hpp"
 #include "api_mesh.hpp"
 #include "api_identity.hpp"
 #include "api_rtxconf.hpp"
+#include "api_textures.hpp"
 #include "scene_graph.hpp"
 #include "stealth_field.hpp"
 
@@ -15,9 +18,12 @@
 
 namespace comp::game::api::material
 {
-	bool blend_test_as_cutout(Desc& m)
+	bool blend_test_as_cutout(Desc& m, IDirect3DBaseTexture9* albedo)
 	{
 		if (!m.blend || (m.alpha_func != D3DCMP_GREATER && m.alpha_func != D3DCMP_GREATEREQUAL)) return false;
+		if (shared::common::config::get().remix_api.translucent_blend_test &&
+			textures::alpha_class(albedo ? albedo : m.diffuse) == textures::AlphaClass::Translucent)
+			return false;
 		m.blend = false;
 		m.alpha_ref = (std::max)(m.alpha_ref, kBlendCutoutRef);
 		return true;
@@ -54,6 +60,12 @@ namespace comp::game::api::material
 		h.add(m.glow_tint, sizeof(m.glow_tint));
 		h.add(m.albedo_tint, sizeof(m.albedo_tint));
 		h.pod(m.emissive_intensity);
+		// [RemixApi] EmissiveTuning (light_tuning.hpp): a new factor is a new material.
+		if (m.glow)
+		{
+			const float ef = light_tuning::emissive_factor(m);
+			if (ef != 1.0f) h.pod(ef);
+		}
 		if (m.hair_bake) h.mix(m.hair_bake);
 		if (m.stealth)
 		{
@@ -154,11 +166,11 @@ namespace comp::game::api::material
 		}
 
 		// rtx.fnvProtocol.apiGlowTint as last pushed, and when.
+		bool g_per_draw_pushed = false;
 		int g_glow_pushed = -1;            // -1 never, else 0 / 1
 		UINT g_glow_push_frame = 0;
 		constexpr UINT kGlowSettleFrames = 3;   // the runtime applies option layers at a frame boundary
 
-		int g_albedo_tint = -1;            // -1 not checked, 0 no, 1 yes
 
 		// IEEE half of a finite float (round to nearest; magnitudes below the
 		// smallest normal half become 0, above the largest become infinity).
@@ -603,6 +615,23 @@ namespace comp::game::api::material
 		return std::strstr(name, "decal") != nullptr;
 	}
 
+	bool own_blend(uintptr_t geo, DWORD src, DWORD dst)
+	{
+		namespace fnv = scene_graph::fnv;
+		namespace af = alpha_flags;
+		static_assert(af::kCount == 11 && af::kD3dBlend[0] == D3DBLEND_ONE && af::kD3dBlend[1] == D3DBLEND_ZERO &&
+			af::kD3dBlend[2] == D3DBLEND_SRCCOLOR && af::kD3dBlend[3] == D3DBLEND_INVSRCCOLOR &&
+			af::kD3dBlend[4] == D3DBLEND_DESTCOLOR && af::kD3dBlend[5] == D3DBLEND_INVDESTCOLOR &&
+			af::kD3dBlend[6] == D3DBLEND_SRCALPHA && af::kD3dBlend[7] == D3DBLEND_INVSRCALPHA &&
+			af::kD3dBlend[8] == D3DBLEND_DESTALPHA && af::kD3dBlend[9] == D3DBLEND_INVDESTALPHA &&
+			af::kD3dBlend[10] == D3DBLEND_SRCALPHASAT, "alpha_flags::kD3dBlend must follow d3d9.h");
+		scene_graph::GeoRead gr;
+		uint16_t flags = 0;
+		return geo && scene_graph::read_geo(geo, gr) && gr.props[fnv::kPropAlpha] &&
+			scene_graph::read_u16(gr.props[fnv::kPropAlpha] + fnv::ALPHA_flags, flags) &&
+			af::blend_is(flags, src, dst);
+	}
+
 	bool shader_alpha(const Decal& d, remixapi_InstanceInfoBlendEXT& ext)
 	{
 		if (!d.cls || (d.flags1 & scene_graph::fnv::SF1_vertexAlpha)) return false;
@@ -741,22 +770,26 @@ namespace comp::game::api::material
 
 	bool albedo_tint_supported()
 	{
-		if (g_albedo_tint < 0)
-		{
-			static constexpr char kMarker[] = "Forwarding MaterialInfoOpaqueAlbedoTintEXT";
-			const bool ok = bridge_client_has(kMarker);
-			g_albedo_tint = ok ? 1 : 0;
-			shared::common::log("RemixApi", ok
-				? "materials: the bridge client forwards MaterialInfoOpaqueAlbedoTintEXT -- HDR tints ride on the material"
-				: "materials: the bridge client does NOT forward MaterialInfoOpaqueAlbedoTintEXT (older bridge) -- tints "
-				  "above 1 are clamped into the vertex colours",
-				ok ? shared::common::LOG_TYPE::LOG_TYPE_DEFAULT : shared::common::LOG_TYPE::LOG_TYPE_WARN, false);
-		}
-		return g_albedo_tint == 1;
+		static BridgeFeature s_feature{ REMIXAPI_FUNCTION_CREATE_MATERIAL,
+			REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_ALBEDO_TINT_EXT, 1,
+			"materials: the bridge forwards albedo tints -- HDR tints ride on the material",
+			"materials: the Remix bridge does not forward albedo tints -- tints above 1 are clamped into the vertex colours" };
+		return s_feature.supported();
 	}
 
 	void push_runtime_options()
 	{
+		// The wrapper's "keep this draw on the per-draw path" bit in the category
+		// render state (remix_protocol.hpp). All bits set to 0xFE is how the game
+		// clears the state, which would read as marked.
+		if (auto* rt = bridge(); rt && rt->SetConfigVariable && !g_per_draw_pushed)
+		{
+			g_per_draw_pushed = true;
+			rt->SetConfigVariable("rtx.d3d9v2.perDrawRenderStateUnmarkedValue", "0xFEFEFEFE");
+			rt->SetConfigVariable("rtx.d3d9v2.perDrawRenderStateBit", "31");
+			rt->SetConfigVariable("rtx.d3d9v2.perDrawRenderState", "42");
+		}
+
 		const int want = shared::common::config::get().remix_api.api_glow_tint ? 1 : 0;
 		if (want == g_glow_pushed) return;
 		auto* b = bridge();
@@ -848,14 +881,16 @@ namespace comp::game::api::material
 			if (!m.handle) return decline(Decline::Build);
 			return;
 		}
+		// Normal maps, FaceGen skin and hair layers travel in the layers struct.
+		const bool layers = terrain_layers_supported();
 		uint64_t normal = 0, glow = 0, height = 0;
-		if (md.normal)
+		if (md.normal && layers)
 		{
 			normal = take(md.normal, md.gloss_alpha ? textures::Flavor::NormalMapFormatAlpha : textures::Flavor::NormalMapNoGloss);
 			if (!normal) return decline(Decline::Texture);
 		}
-		const float glow_intensity = md.emissive_intensity >= 0.0f ? md.emissive_intensity
-			: rc.glow_intensity * md.glow_scale;
+		const float glow_intensity = (md.emissive_intensity >= 0.0f ? md.emissive_intensity
+			: rc.glow_intensity * md.glow_scale) * (md.glow ? light_tuning::emissive_factor(md) : 1.0f);
 		const bool use_glow = md.glow && glow_intensity > 0.0f;
 		if (use_glow)
 		{
@@ -873,7 +908,7 @@ namespace comp::game::api::material
 		// read (tex_pool.hpp). One that still can't be read leaves the BaseMap
 		// alone (a warning, once per reason). A failed upload retries.
 		uint64_t fg_offset = 0, fg_tint = 0;
-		bool facegen = md.facegen0 && md.facegen1;
+		bool facegen = layers && md.facegen0 && md.facegen1;
 		if (facegen)
 		{
 			bool unreadable = false;
@@ -903,7 +938,7 @@ namespace comp::game::api::material
 		// Hair (Desc::hair_layer): the LayerMap as layer 1, weighted by its alpha.
 		// Without it the BaseMap shows alone (dark where the colour is the layer's).
 		uint64_t hair_layer = 0, hair_weights = 0;
-		bool hair = md.hair_layer != nullptr && !facegen;
+		bool hair = layers && md.hair_layer != nullptr && !facegen;
 		if (hair)
 		{
 			if (hair_layer_textures(md.hair_layer, hair_layer, hair_weights, reject))

@@ -23,12 +23,14 @@
 //     address is recycled for a different image is re-uploaded, not aliased.
 //
 // [RemixApi] ImportD3D9Textures=1: a MANAGED DXT1-5 / A8R8G8B8 / X8R8G8B8
-// game texture is handed to Remix by reference instead (the bridge's
-// remixapi_ImportD3D9Texture: Remix samples the texture the game created on
-// the bridge server's device). Only the uploaded top level is read, for the
+// game texture is handed to Remix by reference instead (ImportD3D9TextureVNext
+// with IN_PLACE: Remix samples the texture the game created on the bridge
+// server's device). Only the uploaded top level is read, for the
 // hash, which is the one the upload would get; nothing crosses the bridge but
 // a handle, and the upload budget doesn't apply. An import is cached, shared
-// and evicted exactly like an upload. Whatever the import refuses uploads.
+// and evicted exactly like an upload. Whatever the client side of the import
+// refuses uploads; the bridge does not wait for the runtime's answer, so a
+// texture only the runtime refuses is named in the bridge server's log.
 // An imported DXT1 colour texture keeps its 1-bit alpha; an uploaded one goes
 // as BC1_RGB, the only BC1 format of the API, which reads alpha as 1.
 // Static content only: an imported texture the game rewrites in place would
@@ -106,6 +108,21 @@ namespace comp::game::api::textures
 	bool read_bgra8(IDirect3DBaseTexture9* tex, uint32_t& width, uint32_t& height, uint32_t& levels,
 		std::vector<uint8_t>& out, const char*& reject, uint32_t max_size = 0);
 
+	// What a texture's alpha holds, from one read of a level no larger than
+	// 256 (read_bgra8), cached per texture and re-checked once a frame against
+	// the texture's desc and sampled top-level hash.
+	//   Binary:      what is visible (alpha >= 16) is mostly near-opaque
+	//                (>= 224): decals, foliage cards, fences, grates. A soft
+	//                edge doesn't count against it.
+	//   Translucent: at least half of what is visible is partly transparent
+	//                (16..223): glass.
+	//   Unknown:     not readable (D3DPOOL_DEFAULT, render target, cube /
+	//                volume, a format read_bgra8 doesn't take) or nothing
+	//                visible.
+	// One [Alpha] log line per texture classified.
+	enum class AlphaClass : uint8_t { Unknown, Binary, Translucent };
+	AlphaClass alpha_class(IDirect3DBaseTexture9* tex);
+
 	// The bridge client forwards remixapi_TextureInfoHostImportEXT (checked
 	// once, by its log text in the client image), so float textures can be
 	// uploaded and DXT1 colour uploads keep their alpha (BC1_RGBA). An older
@@ -137,11 +154,11 @@ namespace comp::game::api::textures
 	// pointer entries.
 	void on_present();
 
-	// Formats remixapi_ImportD3D9Texture takes (DXT1-5, A8R8G8B8, X8R8G8B8).
+	// Formats the D3D9 texture import takes (DXT1-5, A8R8G8B8, X8R8G8B8).
 	bool importable(D3DFORMAT format);
 
-	// Asks the bridge once whether the runtime imports D3D9 textures, whatever
-	// ImportD3D9Textures says (render thread; one round trip).
+	// Decides once whether the D3D9 texture import is there (the interface slot
+	// of Remix API 1.13), whatever ImportD3D9Textures says. No round trip.
 	void resolve_import();
 
 	// True once resolve_import() found the import working. Any thread.

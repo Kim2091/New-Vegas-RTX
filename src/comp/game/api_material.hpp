@@ -93,6 +93,11 @@ namespace comp::game::api::material
 		// >= 0: the emissive intensity itself instead of
 		// rtx.fnvProtocol.glowEmissiveIntensity * glow_scale (unlit FX).
 		float emissive_intensity = -1.0f;
+		// The surface belongs to a placed non-actor reference, not the view
+		// model, the Pip-Boy or an actor (the scene statics; unlit FX whose
+		// geometry the owner map names). The scope of [RemixApi]
+		// EmissiveTuning (light_tuning.hpp); in the key through its factor.
+		bool placed_ref = false;
 		// MaterialInfoOpaqueAlbedoTintEXT (0..16 per channel, gamma space):
 		// the part of a tint above 1 that vertex colours can't hold. Chained
 		// only when not white and the bridge client forwards the struct
@@ -114,8 +119,13 @@ namespace comp::game::api::material
 	// where the game's blend shows it as mostly covered. Call after
 	// alpha_func and blend are set from a plain alpha-over state; a
 	// draw-state blend (no alpha_func) is left as is. True when it changed `m`.
+	//
+	// Glass is the exception ([RemixApi] TranslucentBlendTest): when the albedo
+	// (`albedo`, else m.diffuse) is mostly partly transparent
+	// (textures::alpha_class), most of it sits below kBlendCutoutRef and the
+	// cutout would remove it; such a draw keeps its blend and test.
 	constexpr uint8_t kBlendCutoutRef = 128;
-	bool blend_test_as_cutout(Desc& m);
+	bool blend_test_as_cutout(Desc& m, IDirect3DBaseTexture9* albedo = nullptr);
 
 	// A strand draw (hair, brows, beards, and the alpha-tested blended parts
 	// of an opaque actor such as fur) becomes a cutout at alpha 128, or the
@@ -289,6 +299,14 @@ namespace comp::game::api::material
 	// naming of overlay meshes (an engraving, a logo) laid over a part of the
 	// same model. Its transparency comes from the texture.
 	bool named_decal_layer(uintptr_t geo);
+
+	// The draw blends with the geometry's own NiAlphaProperty: its blend bit
+	// is on and its source / destination factors are the draw's `src` /
+	// `dst` (D3DBLEND). Such a pass is the surface itself, not a raster
+	// lighting pass the engine adds with factors of its own: multiply glass
+	// (Zero / SrcColor: Rex's brain dome) or an additive glass tube
+	// (SrcAlpha / One: the Q-35 matter modulator's coils) has no other pass.
+	bool own_blend(uintptr_t geo, DWORD src, DWORD dst);
 
 	// ---- Hair ----
 	// The hair PS (SM3002...: a HairTint constant) colours its texture by

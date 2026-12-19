@@ -19,7 +19,10 @@ the status line:
   world projection and keeps its API routes, so opening or closing the
   Pip-Boy never swaps a world object between an API instance and a D3D9 one.
 - Draws whose albedo is in a runtime list that the runtime reads only on D3D9
-  draws (`api_rtxconf.hpp` `d3d9_only()`, reason = the list). These are light
+  draws (`api_rtxconf.hpp` `d3d9_only()`, reason = the list). The albedo
+  tested is the draw's own: the texture its PS names as diffuse, else the
+  texture on the `[FFP] AlbedoStage` stage for its declaration, never a
+  texture left from an earlier draw. These are light
   sources or screen elements, not geometry the API could carry:
   - `rtx.lightConverter`: the runtime spawns an effect light at the draw's
     geometry centroid, keyed by the D3D9 draw's material hash. An API material
@@ -288,12 +291,59 @@ crease so a bezel or side wall stays separate). It is built once per mesh and
 logged once as `[PipBoy] screen: smooth normals for N verts (M faces)`
 with the largest normal-to-face bend.
 
+## Interface texture at the screen's size
+
+Terminals and the Pip-Boy draw their tiles into the interface's own texture
+(`FORenderedMenu`, 1280 wide) before that texture goes to the screen. It has
+the screen's size when the game runs 1280 wide (1280x800 on a Steam Deck) or
+a high-resolution screen mod enlarges it to the screen, and the runtime
+takes any target of that size for the screen.
+
+Orthographic draws into such a target are made inside an occlusion query
+(`game::begin_raster_only`), which the runtime rasterises without its UI
+test. In a frame without the world (a terminal over the frozen background)
+the wrapper also triggers the runtime's injection itself, at the frame's
+first draw to a screen-sized target (`menu_scene::before_draw`). That draw
+is never one of the query's draws (`game::raster_only_draw`): triggered at a
+tile draw into the interface texture, the injection left terminals blank at
+those resolutions (1.3.0). The log's `first orthographic draw into a
+screen-sized off-screen target` line says the query is in use.
+
 ## Pip-Boy light glow
 
 The Pip-Boy model fakes its light with an additive shell around the screen,
 `PipboyLightEffect` (the engine looks it up by that name). Traced, it is an
 emitter that covers the screen, so the wrapper does not draw it in either
 view (route `SKIP_PIPBOY_GLOW`). The Pip-Boy light itself is still sent.
+
+## VATS target highlight
+
+In VATS the game tints and outlines the target in the HUD colour, with the
+selected limb brighter. It draws the target into a mask (a screen-sized
+render target, `fnv_exe` `vats_mask_rt`; red = target, green = selected
+limb) and an image-space pass (`ISIFVATSSCANBLEND`, the scan:
+`ISIFVATSSCAN`) writes `lerp(scene, (scene + tint) x scanlines + edge glow,
+mask)`. Up to 1.3.0 the mask stayed empty (its draws took the world routes
+and were refused) and the pass ran on an image the RTX injection replaced, so
+no highlight showed. `game/vats_highlight.hpp`:
+
+- A draw while the mask is bound goes to the device with the game's shaders,
+  inside the raster-only occlusion query (routes `PASS_VATS_MASK` /
+  `DP_PASS_VATS_MASK`). The mask is found through the engine's own pointer.
+- The overlay pass is found by what its pixel shader declares (`MaskColors`
+  + `Colors` + `Pulse`, or `Colors` + `Scanmask`). It is drawn into a target
+  of the wrapper's own with a black texture as its scene (`PASS_VATS_OVERLAY`),
+  which leaves the overlay alone: `mask x (tint x scanlines + edge glow)`.
+- Right after the frame's RTX injection at the UI boundary that target is
+  added over the path-traced image, under the HUD.
+
+`[VatsHighlight]` lines in `remix-comp.log` name the mask, the first overlay
+pass and the first frame it was added, then counts every 600 frames. A
+replaced shader package keeps working while the pass still declares those
+names. Differences from the game's own picture: the scanlines only modulate
+the tint (they no longer darken the scene under the target), and the tint is
+added to the path-traced image after its tone mapping. Without the UI
+boundary (another mod took its call sites) the overlay is not added.
 
 ## Known gaps
 
@@ -324,10 +374,15 @@ view (route `SKIP_PIPBOY_GLOW`). The Pip-Boy light itself is still sent.
   tick: same bytes keep the claim (`claimed windows written: same bytes +N` on
   the `scene refused` line), different bytes unclaim it, and different bytes
   twice in 300 frames refuse it as `streamed.rewritten` (retried after 600).
-- A lit shader's additive / multiply pass is dropped as raster lighting. An
-  effect mesh that uses a lit shader with an additive blend as its only pass
-  would disappear (non-lit additive effects are drawn with their own blend
-  state).
+- A lit shader's additive / multiply pass is dropped as raster lighting,
+  unless the blend is the geometry's own NiAlphaProperty (same blend bit and
+  factors; `[RemixApi] CaptureOwnBlend=1`, the default). Such a pass is the
+  surface: multiply glass (Rex's brain dome, Zero / SrcColor) or an additive
+  glass tube (the Q-35 matter modulator's coils, SrcAlpha / One) has no other
+  pass, and goes out with its own blend (`own blend kept` on the `capture:`
+  line, one `capture: geometry ... own NiAlphaProperty` log line per
+  geometry). A lit mesh whose own blend matches the engine's light-pass
+  factors keeps its first pass and drops the rest, like any other object.
 - Draw capture's "first pass of an object per frame" rule keys objects by the
   dispatcher's NiGeometry and the draw's index range, so each run of a
   segmented object-LOD block (one draw per run of the cells it shows) is its

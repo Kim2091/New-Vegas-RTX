@@ -2,6 +2,7 @@
 #include "scene_graph.hpp"
 #include "call_chain.hpp"
 #include "game.hpp"
+#include "shared/common/config.hpp"
 
 #include <atomic>
 
@@ -30,6 +31,9 @@ namespace comp::game::scene_graph
 		}
 
 		uintptr_t g_image_lo = 0, g_image_hi = 0;
+		// End of the image's read-only part: the start of the first writable
+		// section (.data). Code, vtables and RTTI live below it.
+		uintptr_t g_image_ro_hi = 0;
 
 		void init_image_range()
 		{
@@ -39,9 +43,16 @@ namespace comp::game::scene_graph
 			const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
 			g_image_lo = base;
 			g_image_hi = base + nt->OptionalHeader.SizeOfImage;
+			g_image_ro_hi = g_image_hi;
+			const auto* sec = IMAGE_FIRST_SECTION(nt);
+			for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++)
+				if (sec[i].Characteristics & IMAGE_SCN_MEM_WRITE)
+					g_image_ro_hi = (std::min)(g_image_ro_hi, base + static_cast<uintptr_t>(sec[i].VirtualAddress));
 		}
 
 		bool in_image(uintptr_t p) { return p >= g_image_lo && p < g_image_hi; }
+		// Inside the exe's code or read-only data: never a live heap object.
+		bool in_image_readonly(uintptr_t p) { return p >= g_image_lo && p < g_image_ro_hi; }
 		// Any user-mode address of a 4-byte aligned object. FNV runs large-address
 		// aware (4GB patch), so the heap reaches above 2 GB.
 		bool plausible(uintptr_t p) { return p >= 0x10000 && (p & 3) == 0; }
@@ -309,8 +320,46 @@ namespace comp::game::scene_graph
 			return rt && GetCurrentThreadId() == rt;
 		}
 
+		std::atomic<uint64_t> g_stale_passes { 0 };
+		std::atomic<uintptr_t> g_stale_pass_caller { 0 };
+
+		// A pass whose geometry pointer lies in FalloutNV.exe's code or read-only
+		// data is not a live BSRenderPass: a real NiGeometry is always on the heap. Seen with JIP
+		// LN + Johnny Guitar water reflections (#129): a freed pass stays in the
+		// reflection's draw list, a cell load reuses its memory for another
+		// object, and [pass] is then that object's vtable. The engine would read
+		// a "shader" past the vtable's end and call through it. Skipping the pass
+		// drops one reflection draw instead. Only passes whose type word matches
+		// count: the engine returns at once for the others (0xB994FE).
+		bool stale_pass(const void* pass, uintptr_t geo, uint32_t type, const void* caller)
+		{
+			if (!geo || !in_image_readonly(geo)
+				|| *reinterpret_cast<const uint16_t*>(static_cast<const uint8_t*>(pass) + 4) != static_cast<uint16_t>(type)
+				|| !shared::common::config::get().compatibility.skip_stale_render_passes)
+				return false;
+			const auto from = reinterpret_cast<uintptr_t>(caller);
+			g_stale_pass_caller.store(from, std::memory_order_relaxed);
+			const uint64_t n = g_stale_passes.fetch_add(1, std::memory_order_relaxed) + 1;
+			// Warn at the 1st, 10th, 100th, ... skip, so a long session still
+			// shows it in the log's tail without flooding it.
+			bool decade = true;
+			for (uint64_t v = n; v > 1; v /= 10)
+				if (v % 10) { decade = false; break; }
+			if (decade)
+			{
+				shared::common::log("SceneGraph", std::format("skipped a freed render pass @0x{:X} (type {}, first "
+					"word 0x{:X} is inside FalloutNV.exe), called from 0x{:X} ({}); {} skipped so far. Another mod "
+					"left it in a draw list. The crash log and the RemixApi scene line show the count. "
+					"[Compatibility] SkipStaleRenderPasses=0 turns this off.", reinterpret_cast<uintptr_t>(pass), type,
+					geo, from, call_chain::owner_of(from), n), shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
+			}
+			return true;
+		}
+
 		void __cdecl dispatch_hk(void* pass, uint32_t type, uint32_t a, uint32_t b, uint32_t c)
 		{
+			if (pass && stale_pass(pass, *reinterpret_cast<const uintptr_t*>(pass), type, _ReturnAddress()))
+				return;
 			// Only the render thread's passes are filtered or recorded: the
 			// claimed set and current_geometry belong to it. (FNV renders on
 			// one thread; anything else passes through untouched.)
@@ -326,7 +375,8 @@ namespace comp::game::scene_graph
 			const uintptr_t geo = pass ? *reinterpret_cast<const uintptr_t*>(pass) : 0;
 			// A small off-screen target (the local map, a minimap) keeps its
 			// geometry: the API paths never draw into it.
-			if (geo && g_filter && g_filter(geo) && (game::rendering_to_backbuffer || game::offscreen_screen_sized))
+			if (geo && g_filter && g_filter(geo) &&
+				(game::rendering_to_backbuffer || game::offscreen_screen_sized))
 			{
 				g_skipped++;
 				return;
@@ -797,6 +847,7 @@ namespace comp::game::scene_graph
 		if (g_hooks_tried) return g_hooks_ok;
 		g_hooks_tried = true;
 		note_render_thread();
+		init_image_range();   // the dispatcher's stale-pass check reads the image range
 		if (!fnv_exe::known())
 		{
 			shared::common::log("SceneGraph", "hooks SKIPPED: unknown executable. The scene-graph features stay off.",
@@ -959,12 +1010,18 @@ namespace comp::game::scene_graph
 		g_resolving.store(0, std::memory_order_seq_cst);
 	}
 
+	StalePassInfo stale_pass_info()
+	{
+		return { g_stale_passes.load(std::memory_order_relaxed), g_stale_pass_caller.load(std::memory_order_relaxed) };
+	}
+
 	HookStats hook_stats()
 	{
 		HookStats s;
 		s.deaths = g_deaths.load(std::memory_order_relaxed);
 		s.deaths_off_thread = g_deaths_off_thread.load(std::memory_order_relaxed);
 		s.passes_off_thread = g_passes_off_thread.load(std::memory_order_relaxed);
+		s.stale_passes = g_stale_passes.load(std::memory_order_relaxed);
 		s.resolve_waits = g_resolve_waits.load(std::memory_order_relaxed);
 		s.resolve_wait_timeouts = g_resolve_wait_timeouts.load(std::memory_order_relaxed);
 		s.resolves_skipped_dead = g_resolves_skipped_dead.load(std::memory_order_relaxed);

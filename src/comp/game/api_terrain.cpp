@@ -144,6 +144,8 @@ namespace comp::game::api_submit
 		// NormalMap at all. A single-layer shader must carry the s7 NormalMap:
 		// ordinary objects put theirs at s1, so s7 is what marks it as land.
 		bool g_logged_no_layout = false;
+		bool g_logged_pass_layout = false;
+		bool g_logged_layout_differs = false;
 		bool g_logged_lit_block = false;
 
 		bool land_shader(const PsSlotMap* m, int& layers, bool& normals)
@@ -530,8 +532,10 @@ namespace comp::game::api_submit
 			// the terrain extension unless OpaqueEXT is in the chain too.
 			remixapi_MaterialInfoOpaqueEXT op;
 			init_opaque_ext(op, cfg.terrain_roughness);
-			op.pNext = &terr;
-			if (e.height_layers)
+			// Without it the quad shows layer 0 (mi.albedoTexture below).
+			const bool blended = terrain_layers_supported();
+			if (blended) op.pNext = &terr;
+			if (blended && e.height_layers)
 			{
 				// The depth of the blended layer heights (OpaqueEXT.heightTexture
 				// stays empty: the runtime takes the layers' maps).
@@ -1097,7 +1101,7 @@ namespace comp::game::api_submit
 			// The game's far-LOD detail: the block's normal map (with every
 			// vertex normal straight up, see lod_normal_map) and the noise tint.
 			uint64_t normal = 0, tint = 0;
-			if (cfg.far_lod_detail)
+			if (cfg.far_lod_detail && terrain_layers_supported())
 			{
 				const char* nrej = nullptr;
 				if (normal_tex) normal = lod_normal_map(normal_tex, verts, nrej);
@@ -1363,8 +1367,40 @@ namespace comp::game::api_submit
 		LandLayout L;
 		// The engine's LAND* pass says whether this is land; the layer count
 		// comes from the PS's BaseMap[N] / NormalMap[N] layout.
-		const bool layout = land_shader(psmap, layers, normals);
+		bool layout = land_shader(psmap, layers, normals);
 		if (!engine_class::land(layout) || !land_decl(L)) return false;
+
+		// The engine binds a LAND<N>O pass's layers by the pass, so the pass
+		// gives the count where the PS doesn't show it: a replaced shader
+		// with other sampler names or one more sampler. (A PS without a
+		// constant table already reads as the pass's layout:
+		// engine_class::ps_map.) A single layer without normal maps stays
+		// with draw capture, like the vanilla shader of that pass.
+		int pass_layers = 0;
+		bool pass_normals = false;
+		const bool pass_layout = psmap && engine_class::land_pass_layout(pass_layers, pass_normals);
+		if (layout && pass_layout && (pass_layers != layers || pass_normals != normals) && !g_logged_layout_differs)
+		{
+			g_logged_layout_differs = true;
+			shared::common::log("RemixApi", std::format(
+				"terrain: PS 0x{:08X} declares {} layers{}, its land pass binds {}{}: the shader's layout is used",
+				psmap->ps_hash, layers, normals ? " + normals" : "", pass_layers, pass_normals ? " + normals" : ""),
+				shared::common::LOG_TYPE::LOG_TYPE_WARN);
+		}
+		if (!layout && pass_layout && (pass_layers > 1 || pass_normals))
+		{
+			layers = pass_layers;
+			normals = pass_normals;
+			layout = true;
+			if (!g_logged_pass_layout)
+			{
+				g_logged_pass_layout = true;
+				shared::common::log("RemixApi", std::format(
+					"terrain: PS 0x{:08X} does not show the BaseMap[N] / NormalMap[N] layout; its land pass binds "
+					"{} layers{}, which is what the land is built from", psmap->ps_hash, layers,
+					normals ? " + normals" : ""), shared::common::LOG_TYPE::LOG_TYPE_STATUS);
+			}
+		}
 		if (!layout)
 		{
 			if (!g_logged_no_layout)

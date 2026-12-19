@@ -167,6 +167,14 @@ Lights placed in the world can be replaced. Lights from effects, such as muzzle
 flashes and explosions, can't. A material replacement replaces the whole material,
 so supply its normal and roughness maps too.
 
+## Lights in a mod that adds or changes interiors
+
+A mod that places or changes lights in interior cells can ship its own light
+tuning file, `Data\Config\NewVegasRTX\Lights\<YourPlugin>.ini`, next to its
+Remix assets. See [Light and emissive tuning](light-tuning.md). Rules are keyed
+by your plugin's form IDs and fingerprinted, so they stop applying if another
+mod changes the same light.
+
 ## What to leave out
 
 - The capture, your Toolkit project and your source images.

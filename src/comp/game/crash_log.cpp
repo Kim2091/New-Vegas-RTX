@@ -11,6 +11,7 @@
 #include "shared/common/config.hpp"
 #include "shared/fnv_exe.hpp"
 #include "shared/fnv_remix_plugin_api.h"
+#include "scene_graph.hpp"
 
 #ifndef FNVR_COMMIT
 #define FNVR_COMMIT unknown
@@ -982,6 +983,9 @@ namespace comp::game::crash_log
 				out("  Address space: %llu of %llu MiB used, largest free block %Iu MiB\n",
 					(ms.ullTotalVirtual - ms.ullAvailVirtual) >> 20, ms.ullTotalVirtual >> 20, largest >> 20);
 			}
+			if (const auto sp = scene_graph::stale_pass_info(); sp.count)
+				out("  Freed render passes skipped: %llu, the last one called from 0x%08IX (another mod left them in a\n"
+					"  draw list; [Compatibility] SkipStaleRenderPasses)\n", sp.count, sp.last_caller);
 			out("  remix-comp.log ends with the wrapper's last 64 log lines; loadorder.txt (in the session zip) has every\n"
 				"  NVSE plugin and DLL with its version and path.\n");
 		}

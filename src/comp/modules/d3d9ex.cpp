@@ -24,6 +24,7 @@ using comp::tracer;
 #include "comp/game/menu_bg.hpp"
 #include "comp/game/menu_scene.hpp"
 #include "comp/game/ui_boundary.hpp"
+#include "comp/game/vats_highlight.hpp"
 #include "comp/game/call_chain.hpp"
 #include "comp/game/screen_space.hpp"
 #include "comp/game/stable_origin.hpp"
@@ -236,6 +237,7 @@ namespace comp
 		game::on_reset();
 		game::api_submit::on_reset();
 		game::menu_bg::on_reset();
+		game::vats_highlight::on_reset();
 		game::frame_stats::on_reset();
 		renderer_on_reset();
 		game::stable_origin::on_reset();
@@ -337,6 +339,7 @@ namespace comp
 		part("logs");
 		game::menu_bg::on_present();
 		game::menu_scene::on_present();
+		game::vats_highlight::on_present();
 		game::screen_space::on_present();
 		part("menu background and scenes");
 		game::tex_pack::on_present(m_pIDirect3DDevice9);
@@ -552,6 +555,7 @@ namespace comp
 		auto* const bind = game::menu_bg::filter_render_target(m_pIDirect3DDevice9, RenderTargetIndex, pRenderTarget);
 		game::on_set_render_target(m_pIDirect3DDevice9, RenderTargetIndex, bind);
 		game::menu_bg::post_render_target(RenderTargetIndex);
+		game::vats_highlight::on_set_render_target(RenderTargetIndex, bind);
 		if (RenderTargetIndex == 0) game::frame_stats::note_render_target(bind);
 		return m_pIDirect3DDevice9->SetRenderTarget(RenderTargetIndex, bind);
 	}

@@ -17,6 +17,7 @@
 #include "scene_graph.hpp"
 #include "screen_space.hpp"
 #include "nvse_link.hpp"
+#include "light_tuning.hpp"
 #include "underwater.hpp"
 #include "vats.hpp"
 #include "scopes.hpp"
@@ -398,6 +399,12 @@ namespace comp::game
 		__except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 	}
 
+	bool try_get_sun_disc_diameter(float& diameter_deg)
+	{
+		__try { return get_sun_disc_diameter(diameter_deg); }
+		__except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+	}
+
 	static const void* get_sky_unguarded()
 	{
 		auto* mgr = world_manager();
@@ -553,12 +560,16 @@ namespace comp::game
 		bool g_raster_logged = false;
 	}
 
+	bool raster_only_draw()
+	{
+		return offscreen_screen_sized && !g_raster_failed && is_2d();
+	}
+
 	bool begin_raster_only(IDirect3DDevice9* dev)
 	{
-		if (!dev || g_raster_active || !offscreen_screen_sized || !is_2d()) return false;
+		if (!dev || g_raster_active || !raster_only_draw()) return false;
 		if (!g_raster_query)
 		{
-			if (g_raster_failed) return false;
 			if (FAILED(dev->CreateQuery(D3DQUERYTYPE_OCCLUSION, &g_raster_query)) || !g_raster_query)
 			{
 				g_raster_query = nullptr;
@@ -598,6 +609,27 @@ namespace comp::game
 	{
 		if (g_raster_active || !g_raster_query) return;
 		if (SUCCEEDED(g_raster_query->Issue(D3DISSUE_BEGIN))) g_raster_active = true;
+	}
+
+	bool raster_only_active()
+	{
+		return g_raster_active;
+	}
+
+	bool force_raster_only(IDirect3DDevice9* dev)
+	{
+		if (!dev || g_raster_active || g_raster_failed) return false;
+		if (!g_raster_query && (FAILED(dev->CreateQuery(D3DQUERYTYPE_OCCLUSION, &g_raster_query)) || !g_raster_query))
+		{
+			g_raster_query = nullptr;
+			g_raster_failed = true;
+			shared::common::log("Game", "no occlusion query: the VATS target mask and overlay are not drawn",
+				shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
+			return false;
+		}
+		if (FAILED(g_raster_query->Issue(D3DISSUE_BEGIN))) return false;
+		g_raster_active = true;
+		return true;
 	}
 
 
@@ -670,12 +702,161 @@ namespace comp::game
 
 		float light_range(const FnvRemixLight& l)
 		{
+			// No distance terms (JIP's lights carry (0, 0, 0)): the runtime takes such a light's brightness from
+			// its range alone, so it keeps its radius in every mode.
+			if (!(l.atten[1] > 0.0f) && !(l.atten[2] > 0.0f)) return l.radius;
 			switch (light_range_mode)
 			{
 			case kRangeRadius:      return l.radius;
 			case kRangeFromFalloff: return range_from_falloff(l.atten[1], l.atten[2]);
 			default:                return std::numeric_limits<float>::infinity();
 			}
+		}
+
+		// ConfigurePointLight (0x50C350) settings as it reads them: the INI's values, except the terms it adds.
+		// Those are a mask (0x11C8FA0) that 0x50E6C0 builds once from the compiled-in defaults, in the static
+		// initializer 0xF48900, before the INI is read: always 4 (quadratic only), whatever the INI's bUse* say.
+		// Defaults = the shipped INI.
+		struct AttenSettings
+		{
+			bool read = false, from_game = false;
+			uint8_t mask = 4;       // terms on: 1 constant, 2 linear, 4 quadratic
+			uint8_t ini_use = 4;    // the INI's bUseConstant / bUseLinear / bUseQuadratic, the same bits (not used)
+			float constant = 0, lin_value = 3, lin_mult = 1, quad_value = 16, quad_mult = 1;
+			int32_t lin_method = 1, quad_method = 2;
+			bool out_quad_in_lin = false;
+		};
+		AttenSettings g_atten;
+
+		// ConfigurePointLight (0x50C350): what TESObjectLIGH::CreateLight (0x50D810) gives a light of this radius.
+		std::array<float, 3> engine_atten(float radius, bool interior)
+		{
+			const AttenSettings& s = g_atten;
+			const uint32_t count = radius >= 1.0f && radius < 4294967040.0f   // (unsigned) radius
+				? static_cast<uint32_t>(radius) : 0u;
+			std::array<float, 3> a = { (s.mask & 1) ? s.constant : 0.0f, 0.0f, 0.0f };
+			if ((s.mask & 2) || (interior && s.out_quad_in_lin))
+			{
+				const float m = static_cast<float>(static_cast<double>(count) * s.lin_mult);
+				a[1] = s.lin_method == 0 ? s.lin_value : m == 0.0f ? 0.01f
+					: s.lin_method == 2 ? s.lin_value / (m * m) : static_cast<float>((1.0 / m) * s.lin_value);
+			}
+			if ((s.mask & 4) || (!interior && s.out_quad_in_lin))
+			{
+				// Method 1 divides by the radius itself; fQuadraticRadiusMult only enters the m == 0 test
+				// (0x50C581-0x50C5D3).
+				const float m = static_cast<float>(static_cast<double>(count) * s.quad_mult);
+				a[2] = s.quad_method == 0 ? s.quad_value : m == 0.0f ? 0.01f
+					: s.quad_method == 1 ? static_cast<float>((1.0 / count) * s.quad_value) : s.quad_value / (m * m);
+			}
+			return a;
+		}
+
+		void read_atten_settings()
+		{
+			if (g_atten.read) return;
+			g_atten.read = true;
+			static constexpr const char* kNames[] = { "bUseConstant:bLightAttenuation", "bUseLinear:bLightAttenuation",
+				"bUseQuadratic:bLightAttenuation", "fConstantValue:bLightAttenuation", "fLinearValue:bLightAttenuation",
+				"fLinearRadiusMult:bLightAttenuation", "uLinearMethod:bLightAttenuation", "fQuadraticValue:bLightAttenuation",
+				"fQuadraticRadiusMult:bLightAttenuation", "uQuadraticMethod:bLightAttenuation",
+				"bOutQuadInLin:bLightAttenuation" };
+			uint32_t v[std::size(kNames)] = {};
+			if (game_ini::read_raw(kNames, std::size(kNames), v))
+			{
+				auto f = [](uint32_t r) { float x; std::memcpy(&x, &r, 4); return x; };
+				AttenSettings s;
+				s.read = s.from_game = true;
+				s.ini_use = static_cast<uint8_t>(((v[0] & 0xFF) == 1 ? 1 : 0) | ((v[1] & 0xFF) == 1 ? 2 : 0) |
+					((v[2] & 0xFF) == 1 ? 4 : 0));
+				s.constant = f(v[3]);
+				s.lin_value = f(v[4]); s.lin_mult = f(v[5]); s.lin_method = static_cast<int32_t>(v[6]);
+				s.quad_value = f(v[7]); s.quad_mult = f(v[8]); s.quad_method = static_cast<int32_t>(v[9]);
+				s.out_quad_in_lin = (v[10] & 0xFF) == 1;   // a byte compared with 1 (0x50E640)
+				// As the method switches take an unknown method (linear: as 1, quadratic: as 2).
+				if (s.lin_method < 0 || s.lin_method > 2) s.lin_method = 1;
+				if (s.quad_method < 0 || s.quad_method > 2) s.quad_method = 2;
+				g_atten = s;
+			}
+			const auto& s = g_atten;
+			const auto e = engine_atten(512.0f, false);
+			// What 0x50E6C0 would make of the INI's bUse* (none set: quadratic only).
+			const uint8_t ini_terms = s.ini_use ? s.ini_use : static_cast<uint8_t>(4);
+			const bool ini_differs = s.from_game && ini_terms != s.mask;
+			shared::common::log_event("Lights", std::format("animated lights get the attenuation ConfigurePointLight "
+				"(0x50C350) gives their radius; [bLightAttenuation] {}: terms on {} | fConstantValue {:g} | fLinearValue {:g} "
+				"uLinearMethod {} fLinearRadiusMult {:g} | fQuadraticValue {:g} uQuadraticMethod {} "
+				"fQuadraticRadiusMult {:g} | bOutQuadInLin {} -> radius 512 outdoors ({:g}, {:g}, {:g}){}",
+				s.from_game ? "as the game holds it" : "NOT READ, the shipped defaults", s.mask, s.constant,
+				s.lin_value, s.lin_method, s.lin_mult, s.quad_value, s.quad_method, s.quad_mult, s.out_quad_in_lin ? 1 : 0,
+				e[0], e[1], e[2], ini_differs ? std::format(" | the INI's bUseConstant / bUseLinear / bUseQuadratic ask for "
+				"terms {}: the engine does not use them (it sets its terms before it reads the INI)", ini_terms) : std::string()),
+				s.from_game && !ini_differs ? shared::common::LOG_TYPE::LOG_TYPE_STATUS : shared::common::LOG_TYPE::LOG_TYPE_WARN);
+		}
+
+		bool finite_nonneg(float v) { return std::isfinite(v) && v >= 0.0f; }   // -0.0 passes
+
+		struct AnimStats
+		{
+			uint32_t placed = 0, jip = 0, guessed = 0, checked = 0, equal = 0;   // this frame, lit lights
+			uint64_t light_frames = 0, differed = 0, bad_atten = 0, bad_ambient = 0, refused = 0, range0 = 0;   // since start
+			uint32_t most = 0, differed_logged = 0;
+		};
+		AnimStats g_anim;
+		std::unordered_set<uintptr_t> g_anim_logged;   // NiLights whose replacement was logged
+
+		// An animated light gets what it carries when not animated: the rest attenuation (JIP lights (0,0,0)) and ambient 0.
+		// An invalid term gets the same. The valid values of a light that is not animated are left byte for byte.
+		void settle(FnvRemixLight& l, bool interior)
+		{
+			const bool anim_atten = (l.anim & FNVR_LA_ATTEN) != 0;
+			// The formula against the engine's own values. A JIP light carries JIP's (0, 0, 0) instead.
+			if (!anim_atten && !(l.anim & FNVR_LA_JIP) && l.kind == FNVR_LK_PLACED && l.lit)
+			{
+				const auto e = engine_atten(l.radius, interior);
+				g_anim.checked++;
+				if (std::memcmp(e.data(), l.atten, sizeof(l.atten)) == 0) g_anim.equal++;
+				else if (g_anim.differed++, g_anim.differed_logged < 3)
+				{
+					g_anim.differed_logged++;
+					shared::common::log("Lights", std::format("rest attenuation check: steady placed light NiLight 0x{:X} "
+						"radius {:.2f}: the engine set ({:g}, {:g}, {:g}), the formula gives ({:g}, {:g}, {:g})", l.id,
+						l.radius, l.atten[0], l.atten[1], l.atten[2], e[0], e[1], e[2]),
+						shared::common::LOG_TYPE::LOG_TYPE_WARN);
+				}
+			}
+			const bool bad = !finite_nonneg(l.atten[0]) || !finite_nonneg(l.atten[1]) || !finite_nonneg(l.atten[2]);
+			if (anim_atten || bad)
+			{
+				const std::array<float, 3> rest = (l.anim & FNVR_LA_JIP) ? std::array<float, 3>{}
+					: engine_atten(l.radius, interior);
+				if (g_anim_logged.size() >= 4096) g_anim_logged.clear();
+				if (l.lit && g_anim_logged.insert(l.id).second)
+					shared::common::log("Lights", std::format("{} NiLight 0x{:X} ({}{}) radius {:.0f}: attenuation floats "
+						"({:g}, {:g}, {:g}) -> sent its rest attenuation ({:g}, {:g}, {:g})",
+						anim_atten ? "animated light" : "light with a bad attenuation", l.id,
+						l.kind == FNVR_LK_PLACED ? "placed" : l.kind == FNVR_LK_PLAYER ? "player" : "effect",
+						(l.anim & FNVR_LA_JIP) ? ", JIP" : (l.anim & FNVR_LA_GUESS) ? ", its floats changed" : "", l.radius,
+						l.atten[0], l.atten[1], l.atten[2], rest[0], rest[1], rest[2]));
+				std::memcpy(l.atten, rest.data(), sizeof(l.atten));
+				if (!anim_atten) g_anim.bad_atten++;
+				else if (l.lit)
+					((l.anim & FNVR_LA_JIP) ? g_anim.jip : (l.anim & FNVR_LA_GUESS) ? g_anim.guessed : g_anim.placed)++;
+			}
+			if ((l.anim & FNVR_LA_AMBIENT) || !finite_nonneg(l.ambient[0]) || !finite_nonneg(l.ambient[1]) ||
+				!finite_nonneg(l.ambient[2]))
+			{
+				if (!(l.anim & FNVR_LA_AMBIENT)) g_anim.bad_ambient++;
+				l.ambient[0] = l.ambient[1] = l.ambient[2] = 0.0f;
+			}
+		}
+
+		bool sane(const D3DLIGHT9& d)   // what the device may get; Range +inf (RangeMode 2) passes, NaN fails
+		{
+			return finite_nonneg(d.Diffuse.r) && finite_nonneg(d.Diffuse.g) && finite_nonneg(d.Diffuse.b) &&
+				finite_nonneg(d.Ambient.r) && finite_nonneg(d.Ambient.g) && finite_nonneg(d.Ambient.b) &&
+				finite_nonneg(d.Attenuation0) && finite_nonneg(d.Attenuation1) && finite_nonneg(d.Attenuation2) &&
+				std::isfinite(d.Position.x) && std::isfinite(d.Position.y) && std::isfinite(d.Position.z) && d.Range >= 0.0f;
 		}
 	}
 
@@ -712,6 +893,20 @@ namespace comp::game
 		const uint32_t n = nvse_link::lights(s_reg, kRegistryMax);
 		const FnvRemixFacts& facts = nvse_link::facts();
 		const float strength = light_intensity;
+		read_atten_settings();
+		g_anim.placed = g_anim.jip = g_anim.guessed = g_anim.checked = g_anim.equal = 0;
+		const bool interior = facts.ready && facts.interior;
+		for (uint32_t k = 0; k < n; k++) settle(s_reg[k], interior);
+		// [Lights] Tuning (docs/light-tuning.md): gains and moved positions of
+		// placed interior lights, and the solo filter's choice.
+		light_tuning::apply(s_reg, n, facts);
+		static std::vector<uint8_t> s_sent;
+		s_sent.assign(n, 0);
+		{
+			const uint32_t r = g_anim.placed + g_anim.jip + g_anim.guessed;
+			g_anim.light_frames += r;
+			g_anim.most = (std::max)(g_anim.most, r);
+		}
 
 		// First / third person from the plugin; each switch logged once.
 		{
@@ -730,7 +925,7 @@ namespace comp::game
 		}
 
 		int i = 0;
-		auto emit = [&](const FnvRemixLight& l, bool player_light) {
+		auto emit = [&](const FnvRemixLight& l, bool player_light) -> bool {
 			const float* cam = camera_position();
 			const float gain = l.dimmer * strength * (player_light ? pipboy_light_intensity : 1.0f);
 			D3DLIGHT9 light = {};
@@ -780,8 +975,9 @@ namespace comp::game
 			light.Attenuation2 = l.atten[2];
 			// The player's light is linear-only (0, 1, 0: the NiPointLight ctor's,
 			// never overridden); the runtime's legacy conversion makes that nearly
-			// black. Give it the placed lights' quadratic falloff (they carry
-			// (0, 0, ~0.001)).
+			// black. Give it a quadratic falloff of 0.001, about what a placed light
+			// of radius 128 carries (placed lights carry (0, 0, 16 / floor(radius)^2)
+			// with the shipped [bLightAttenuation]: 6.1e-5 at radius 512).
 			if (player_light && l.atten[0] == 0.0f && l.atten[2] == 0.0f && l.atten[1] > 0.0f)
 			{
 				light.Attenuation1 = 0.0f;
@@ -817,16 +1013,19 @@ namespace comp::game
 			// Into the render frame: the stable origin's D and the world unit scale.
 			stable_origin::light_to_render(light);
 
+			if (!sane(light)) { g_anim.refused++; return false; }   // the runtime would make a NaN light of it
+			if (light.Range == 0.0f) g_anim.range0++;               // sent as before (pre-existing radius-0 lights)
 			const auto slot = static_cast<DWORD>(i++);
 			dev->SetLight(slot, &light);
 			dev->LightEnable(slot, TRUE);
+			return true;
 		};
 
 		// The player's light first, while the engine holds it and it is lit.
 		const FnvRemixLight* player = nullptr;
 		for (uint32_t k = 0; k < n && !player; k++)
 			if (s_reg[k].kind == FNVR_LK_PLAYER) player = &s_reg[k];
-		const bool player_on = player && player->lit;
+		const bool player_on = player && player->lit && light_tuning::keep(0, *player);
 		log_player_light(player, player_on);
 		if (player_on)
 		{
@@ -848,40 +1047,43 @@ namespace comp::game
 					pl.pos[2] = pp[2] + 100.0f;
 				}
 			}
-			emit(pl, true);
-
-			// What went out, once per change of light / mode / placement and
-			// once per 600 frames: the D3D9 position (render units, (camera-
-			// relative + D) * s), the world position it stands for, the camera
-			// and the player.
-			D3DLIGHT9 sent = {};
-			dev->GetLight(0, &sent);
-			const double* d = stable_origin::shift();
-			const double s = stable_origin::scale();
-			const float wx = static_cast<float>(sent.Position.x / s - d[0] + camera_position()[0]);
-			const float wy = static_cast<float>(sent.Position.y / s - d[1] + camera_position()[1]);
-			const float wz = static_cast<float>(sent.Position.z / s - d[2] + camera_position()[2]);
-			static uintptr_t s_id = 0;
-			static bool s_tp = false, s_away = false;
-			static UINT s_frame = 0;
-			const UINT fnow = shared::common::ffp_state::get().frame_count();
-			const bool away = far_by > 600.0f;
-			if (pl.id != s_id || g_player_third_person != s_tp || away != s_away || fnow - s_frame >= 600)
+			if (emit(pl, true))
 			{
-				s_id = pl.id;
-				s_tp = g_player_third_person;
-				s_away = away;
-				s_frame = fnow;
-				shared::common::log("Lights", std::format(
-					"Pip-Boy light sent [slot 0]: {} person, D3D9 position ({:.1f}, {:.1f}, {:.1f}) = world ({:.1f}, {:.1f}, "
-					"{:.1f}) | engine light ({:.1f}, {:.1f}, {:.1f}){} | camera ({:.1f}, {:.1f}, {:.1f}) player ({:.1f}, "
-					"{:.1f}, {:.1f}) forward ({:.2f}, {:.2f}, {:.2f}) | diffuse ({:.2f}, {:.2f}, {:.2f}) range {:.0f} atten "
-					"({:.3f}, {:.3f}, {:.4f})", g_player_third_person ? "third" : "first", sent.Position.x, sent.Position.y,
-					sent.Position.z, wx, wy, wz, player->pos[0], player->pos[1], player->pos[2],
-					away ? std::format(" -- {:.0f} units from the player, placed at the player", far_by) : std::string(),
-					camera_position()[0], camera_position()[1], camera_position()[2], pp[0], pp[1], pp[2],
-					g_world_fwd[0], g_world_fwd[1], g_world_fwd[2], sent.Diffuse.r, sent.Diffuse.g, sent.Diffuse.b, sent.Range,
-					sent.Attenuation0, sent.Attenuation1, sent.Attenuation2), shared::common::LOG_TYPE::LOG_TYPE_STATUS, false);
+				s_sent[static_cast<size_t>(player - s_reg)] = 1;
+				// What went out, once per change of light / mode / placement and
+				// once per 600 frames: the D3D9 position (render units, (camera-
+				// relative + D) * s), the world position it stands for, the camera
+				// and the player.
+				D3DLIGHT9 sent = {};
+				dev->GetLight(0, &sent);
+				const double* d = stable_origin::shift();
+				const double s = stable_origin::scale();
+				const float wx = static_cast<float>(sent.Position.x / s - d[0] + camera_position()[0]);
+				const float wy = static_cast<float>(sent.Position.y / s - d[1] + camera_position()[1]);
+				const float wz = static_cast<float>(sent.Position.z / s - d[2] + camera_position()[2]);
+				static uintptr_t s_id = 0;
+				static bool s_tp = false, s_away = false;
+				static UINT s_frame = 0;
+				const UINT fnow = shared::common::ffp_state::get().frame_count();
+				const bool away = far_by > 600.0f;
+				if (pl.id != s_id || g_player_third_person != s_tp || away != s_away || fnow - s_frame >= 600)
+				{
+					s_id = pl.id;
+					s_tp = g_player_third_person;
+					s_away = away;
+					s_frame = fnow;
+					shared::common::log("Lights", std::format(
+						"Pip-Boy light sent [slot 0]: {} person, D3D9 position ({:.1f}, {:.1f}, {:.1f}) = world ({:.1f}, "
+						"{:.1f}, {:.1f}) | engine light ({:.1f}, {:.1f}, {:.1f}){} | camera ({:.1f}, {:.1f}, {:.1f}) player "
+						"({:.1f}, {:.1f}, {:.1f}) forward ({:.2f}, {:.2f}, {:.2f}) | diffuse ({:.2f}, {:.2f}, {:.2f}) range "
+						"{:.0f} atten ({:.3f}, {:.3f}, {:.4f})", g_player_third_person ? "third" : "first", sent.Position.x,
+						sent.Position.y, sent.Position.z, wx, wy, wz, player->pos[0], player->pos[1], player->pos[2],
+						away ? std::format(" -- {:.0f} units from the player, placed at the player", far_by) : std::string(),
+						camera_position()[0], camera_position()[1], camera_position()[2], pp[0], pp[1], pp[2],
+						g_world_fwd[0], g_world_fwd[1], g_world_fwd[2], sent.Diffuse.r, sent.Diffuse.g, sent.Diffuse.b,
+						sent.Range, sent.Attenuation0, sent.Attenuation1, sent.Attenuation2),
+						shared::common::LOG_TYPE::LOG_TYPE_STATUS, false);
+				}
 			}
 		}
 
@@ -891,13 +1093,14 @@ namespace comp::game
 		// light that left it would lose its slot on a camera turn.
 		static std::vector<const FnvRemixLight*> s_order;
 		s_order.clear();
-		uint32_t n_placed = 0, n_effect = 0, n_listed = 0, n_unlit = 0;
+		uint32_t n_placed = 0, n_effect = 0, n_listed = 0, n_unlit = 0, n_solo = 0;
 		for (uint32_t k = 0; k < n; k++)
 		{
 			const FnvRemixLight& l = s_reg[k];
 			if (l.kind == FNVR_LK_PLAYER) continue;
 			(l.kind == FNVR_LK_PLACED ? n_placed : n_effect)++;
 			if (!l.lit) { n_unlit++; continue; }
+			if (!light_tuning::keep(k, l)) { n_solo++; continue; }
 			if (l.listed_by_engine) n_listed++;
 			s_order.push_back(&l);
 		}
@@ -925,11 +1128,12 @@ namespace comp::game
 		{
 			if (!s_lamps.insert(lamp_key(*l)).second) { n_dup++; continue; }
 			if (i >= MAX_EXTRACTED_LIGHTS) { n_over++; continue; }
-			emit(*l, false);
+			if (emit(*l, false)) s_sent[static_cast<size_t>(l - s_reg)] = 1;
 		}
 
 		// Slots last frame filled and this one did not.
 		release_light_slots(dev, i);
+		light_tuning::after_emit(s_reg, n, s_sent, facts);
 
 		const UINT now = shared::common::ffp_state::get().frame_count();
 		static UINT s_count_log = 0;
@@ -937,9 +1141,17 @@ namespace comp::game
 		{
 			s_count_log = now;
 			shared::common::log("Lights", std::format("sent {} (registry: placed {}, effect {}, player {}; listed {}, unlit {}, "
-				"over the {} cap {}), duplicates dropped {}, pins {}, Pip-Boy light {}", i, n_placed, n_effect,
-				player ? 1 : 0, n_listed, n_unlit, MAX_EXTRACTED_LIGHTS, n_over, n_dup, facts.pins, player_on ? "on" : "off"),
+				"over the {} cap {}), duplicates dropped {}, pins {}, Pip-Boy light {}{}", i, n_placed, n_effect,
+				player ? 1 : 0, n_listed, n_unlit, MAX_EXTRACTED_LIGHTS, n_over, n_dup, facts.pins, player_on ? "on" : "off",
+				n_solo ? std::format(", held back by the solo filter {}", n_solo) : std::string()),
 				shared::common::LOG_TYPE::LOG_TYPE_DEFAULT, false);
+			shared::common::log("Lights", std::format("animated lights: rest attenuation sent for {} lit lights this frame "
+				"(placed {}, JIP {}, from a change {}), {} light-frames since start (most {} in a frame) | steady placed "
+				"lights equal to the engine's formula {}/{} this frame, {} light-frames differed since start | repaired since "
+				"start: attenuation {}, ambient {} | not sent (NaN or negative) {} | sent with range 0: {}",
+				g_anim.placed + g_anim.jip + g_anim.guessed, g_anim.placed, g_anim.jip, g_anim.guessed, g_anim.light_frames,
+				g_anim.most, g_anim.equal, g_anim.checked, g_anim.differed, g_anim.bad_atten, g_anim.bad_ambient,
+				g_anim.refused, g_anim.range0), shared::common::LOG_TYPE::LOG_TYPE_DEFAULT, false);
 		}
 	}
 
@@ -1178,6 +1390,68 @@ namespace comp::game
 	// Address init
 	// ================================================================
 
+	namespace
+	{
+		// The Epic Games Patcher's FalloutNV.exe runs an Epic check early in
+		// WinMain (0x86A8E0 -> 0x7E38A0, PATCHED-EXIT.md in the deploy notes).
+		// The check ends the process with TerminateProcess (exit code -1),
+		// before any window and without a message, when
+		// HKCR\com.epicgames.launcher is missing, EOSSDK-Win32-Shipping.dll does
+		// not load, or the game was not started by the Epic launcher. The last
+		// case is normal on Windows: the game asks the launcher to start it
+		// again and closes. The first two always end the game, so they get a
+		// message box here, from DllMain: it is the last moment the mod runs
+		// before the check.
+		void check_epic_launch()
+		{
+			std::string missing;
+			HKEY key = nullptr;
+			if (RegOpenKeyExA(HKEY_CLASSES_ROOT, "com.epicgames.launcher", 0, KEY_READ, &key) == ERROR_SUCCESS)
+				RegCloseKey(key);
+			else
+				missing = "the registry key HKEY_CLASSES_ROOT\\com.epicgames.launcher (the Epic Games Launcher creates it)";
+
+			// The check loads it with LoadLibraryA, by name: the game folder first.
+			char found[MAX_PATH] = {};
+			if (!SearchPathA(nullptr, "EOSSDK-Win32-Shipping.dll", nullptr, MAX_PATH, found, nullptr))
+				missing += std::string(missing.empty() ? "" : " and ") +
+					"EOSSDK-Win32-Shipping.dll in the game folder (it comes with the Epic copy of the game)";
+
+			const char* cmd = GetCommandLineA();
+			std::string lower = cmd ? cmd : "";
+			for (char& c : lower)
+				if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+			const bool from_launcher = lower.find("-epicportal") != std::string::npos;
+
+			if (!missing.empty())
+			{
+				shared::common::log("Game", std::format("Epic check: this FalloutNV.exe (Epic Games Patcher) will close at "
+					"once, before its window opens: it needs {}. The check is part of the patched executable, not of New "
+					"Vegas RTX. Start the game from the Epic Games Launcher (on Linux: Heroic, with the registry key added "
+					"to the game's Wine prefix).", missing), shared::common::LOG_TYPE::LOG_TYPE_ERROR, true);
+				const std::string text = "This FalloutNV.exe (the Epic copy after the Epic Games Patcher) will close as soon "
+					"as you click OK, before its window opens. Its Epic check needs " + missing + ".\n\n"
+					"This check is part of the patched game, not of New Vegas RTX.\n\n"
+					"Windows: install the Epic Games Launcher and start the game from it.\n"
+					"Linux (Heroic or Wine): add the key to the game's Wine prefix:\n"
+					"  wine reg add HKCR\\com.epicgames.launcher /ve /d \"URL:com.epicgames.launcher Protocol\" /f\n"
+					"and start the game from Heroic.";
+				MessageBoxA(nullptr, text.c_str(), "New Vegas RTX", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+			}
+			else if (!from_launcher)
+			{
+				shared::common::log("Game", "Epic check: FalloutNV.exe has no -EpicPortal on its command line. When the "
+					"patched executable's Epic check finds no start by the Epic launcher, it asks the Epic Games Launcher to "
+					"start the game again and this process closes. Start the game from the Epic Games Launcher (Heroic on Linux), not from nvse_loader.exe: "
+					"the patched FalloutNV.exe loads xNVSE itself.", shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
+			}
+			else
+			{
+				shared::common::log("Game", "Epic check: launcher key, EOSSDK-Win32-Shipping.dll and -EpicPortal present");
+			}
+		}
+	}
+
 	void init_game_addresses()
 	{
 		// The executable picks its row of the address table. An unknown one
@@ -1190,13 +1464,20 @@ namespace comp::game
 			shared::common::log("Game", std::format("Executable: {}{} (timestamp 0x{:08X}, image 0x{:X}, .rsrc 0x{:016X})",
 				exe.variant->name, steamstub, exe.timestamp, exe.size_of_image, exe.rsrc_fnv1a),
 				shared::common::LOG_TYPE::LOG_TYPE_GREEN, true);
+			if (exe.variant->epic_patched)
+			{
+				shared::common::log("Game", std::format("Epic Games Patcher copy: the game's INIs and saves are in "
+					"Documents\\My Games\\{}", exe.variant->my_games));
+				check_epic_launch();
+			}
 		}
 		else
 		{
 			shared::common::log("Game", std::format("UNKNOWN FalloutNV.exe (timestamp 0x{:08X}, image 0x{:X}, .rsrc 0x{:016X}, "
-				"store import '{}'{}; no match on: {}). Engine features are OFF: no hooks, patches or engine reads. "
-				"Supported: FalloutNV.exe 1.4.0.525 (GOG or Steam).",
-				exe.timestamp, exe.size_of_image, exe.rsrc_fnv1a, exe.store_import, steamstub, exe.mismatch),
+				"store import '{}'{}; no match on: {}; imports: {}). Engine features are OFF: no hooks, patches or engine "
+				"reads, and the mod's xNVSE plugin does not load, so the game world is not path traced. "
+				"Supported: FalloutNV.exe 1.4.0.525 (GOG or Steam, or Epic after the Epic Games Patcher, Nexus Mods 81281).",
+				exe.timestamp, exe.size_of_image, exe.rsrc_fnv1a, exe.store_import, steamstub, exe.mismatch, exe.imports),
 				shared::common::LOG_TYPE::LOG_TYPE_ERROR, true);
 		}
 
@@ -1239,7 +1520,9 @@ namespace comp::game
 		{
 			shared::common::log("Game", "Game patches SKIPPED: unknown executable",
 				shared::common::LOG_TYPE::LOG_TYPE_WARN, true);
-			fault_report::report(fault_report::Fault::UnknownExe);
+			fault_report::report(fault_report::Fault::UnknownExe, fnv_exe::identity().epic
+				? "This is the unpatched Epic Games Store FalloutNV.exe (1.4.0.1338): run the Epic Games Patcher "
+				  "(Nexus Mods 81281) on it." : "");
 			return;
 		}
 

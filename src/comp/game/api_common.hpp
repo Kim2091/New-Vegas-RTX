@@ -172,15 +172,40 @@ namespace comp::game::api
 	constexpr UINT kLongBudgetWait = 30;
 	std::string budget_status(double frames);
 
-	// The loaded bridge client (d3d9_remix.dll) carries `marker`, the text of
-	// a log message a bridge feature writes, in its read-only data. A path
-	// uses it to tell a client with that feature from one without. Searches
-	// the image on every call; callers cache the answer.
-	bool bridge_client_has(const char* marker);
+	// The revision of the extension struct `type` that the bridge and the
+	// runtime behind it read on `function` (REMIXAPI_FUNCTION_*), or 0 when
+	// either drops it. 0 before the Remix API is up.
+	uint32_t struct_revision(uint32_t function, remixapi_StructType type);
 
-	// The same for a message that starts with `prefix` and also contains
-	// `also` (one C string in the image).
-	bool bridge_client_has_line(const char* prefix, const char* also);
+	// struct_revision() of one struct, asked once the Remix API is up and then
+	// kept. The answer is logged once: `on`, or `off` as a warning.
+	class BridgeFeature
+	{
+	public:
+		constexpr BridgeFeature(uint32_t function, remixapi_StructType type, uint32_t revision, const char* on, const char* off)
+			: m_function(function), m_type(type), m_revision(revision), m_on(on), m_off(off) {}
+
+		bool supported();
+
+	private:
+		uint32_t m_function;
+		remixapi_StructType m_type;
+		uint32_t m_revision;   // the first revision that does what the caller needs
+		const char* m_on;
+		const char* m_off;
+		int m_state = -1;      // -1 not asked, 0 no, 1 yes
+	};
+
+	// The bridge and runtime read remixapi_MaterialInfoTerrainLayersEXT: the
+	// landscape's blended layers, and the normal map of every API material.
+	bool terrain_layers_supported();
+
+	// They read remixapi_MeshInfoRefreshGeometryEXT: a live mesh sent again takes
+	// its new shape. Without it the runtime skips such a create.
+	bool mesh_refresh_supported();
+
+	// They read REMIXAPI_CAMERA_FRAME_EVENT_FALLBACK.
+	bool fallback_camera_supported();
 
 	// The draw being made keeps its D3D9 route: a first-person draw (the
 	// viewmodel projection) while the Pip-Boy is not closed (the engine

@@ -149,6 +149,14 @@ namespace comp::game::menu_scene
 		}
 		// The runtime only injects at a draw to a primary-sized target.
 		if (!game::rendering_to_backbuffer) return;
+		// Not at an orthographic draw into a screen-sized off-screen target:
+		// the interface's own texture (a terminal's or the Pip-Boy's screen,
+		// 1280 wide) has the screen's size when the game runs 1280 wide or a
+		// mod enlarges it. Such a draw is rasterised inside the raster-only
+		// query whatever the injection's state; the injection waits for the
+		// frame's first draw that is not one, as it does at every other
+		// resolution, where that texture is not screen-sized.
+		if (game::raster_only_draw()) return;
 		if (!ui_boundary::trigger_injection(dev))
 		{
 			++g_trigger_failures;

@@ -9,6 +9,7 @@
 #include "comp/game/api_submit.hpp"
 #include "comp/game/stable_origin.hpp"
 #include "comp/game/tex_pack.hpp"
+#include "comp/game/light_tuning.hpp"
 #include "comp/game/vats.hpp"
 #include "comp/game/scopes.hpp"
 #include "comp/game/game_ini.hpp"
@@ -89,6 +90,8 @@ namespace comp::host_settings
 		std::string s_scope_text = "no scoped weapon equipped";
 		const char* s_scope_labels[1] = { "no scoped weapon equipped" };
 		uint32_t s_scope_generation = 0;
+		// The scope editor's "Show the lens in the world" (no ini key, off at start).
+		bool s_scope_overlay = false;
 
 		PFN_remixapi_RegisterHostSetting       s_register = nullptr;
 		PFN_remixapi_GetHostSettingsGeneration s_get_generation = nullptr;
@@ -428,12 +431,30 @@ namespace comp::host_settings
 			shared::common::ffp_state::get().set_enabled(v != 0.0);
 		}
 
+		// The lens overlay's part a scope editor field moves.
+		game::scopes::editor::Part scope_part(const char* key)
+		{
+			using game::scopes::editor::Part;
+			static constexpr struct { const char* prefix; Part part; } kParts[] = {
+				{ "FNV.Scope.EyepieceRadius", Part::EyepieceRadius }, { "FNV.Scope.Eyepiece", Part::Eyepiece },
+				{ "FNV.Scope.Axis", Part::Axis }, { "FNV.Scope.Up", Part::Up },
+				{ "FNV.Scope.ObjectiveDistance", Part::ObjectiveDistance },
+				{ "FNV.Scope.ObjectiveRadius", Part::ObjectiveRadius }, { "FNV.Scope.EyeRelief", Part::EyeRelief },
+				{ "FNV.Scope.Aperture", Part::EyepieceRadius }, { kScopeNode, Part::All },
+				{ "FNV.Scope.ForceGeometry", Part::All }, { "FNV.Scope.Combination", Part::All },
+			};
+			for (const auto& p : kParts)
+				if (std::strncmp(key, p.prefix, std::strlen(p.prefix)) == 0) return p.part;
+			return Part::None;
+		}
+
 		// The light pass reads game.hpp's copies, taken from the ini at startup.
 		// A scope editor field: the equipped weapon's lens entry follows it.
 		void hook_scope_field(IDirect3DDevice9*, Setting& s, double v)
 		{
 			write_field(s, v);
 			game::scopes::editor::changed();
+			game::scopes::editor::overlay_touch(scope_part(s.key));
 		}
 
 		// A scope editor slider: no ini key; the entry is written by Save.
@@ -454,6 +475,13 @@ namespace comp::host_settings
 			game::effect_light_forward = static_cast<float>(l.effect_forward);
 			game::effect_light_third_person_forward = static_cast<float>(l.effect_third_person_forward);
 			game::pipboy_light_intensity = static_cast<float>(l.follower_intensity_percent) / 100.0f;
+		}
+
+		// Tuning switched: the rule files are read again (a file edited in the meantime is taken).
+		void hook_tuning(IDirect3DDevice9*, Setting& s, double v)
+		{
+			write_field(s, v);
+			game::light_tuning::reload();
 		}
 
 		// ---- The table ---------------------------------------------------------------
@@ -531,7 +559,7 @@ namespace comp::host_settings
 				"View rule: frames in view and not drawn before a far-LOD / distant-water block hides. Off screen "
 				"the last verdict is held.");
 			add_bool(R, "RemixApi", "ImportD3D9Textures", "Import D3D9 textures", L, &r.import_d3d9_textures, true,
-				"Hand game textures to Remix by reference (bridge remixapi_ImportD3D9Texture) instead of "
+				"Hand game textures to Remix by reference (the Remix API's D3D9 texture import) instead of "
 				"uploading their pixels. Affects textures built after the change only: already-built textures keep "
 				"the path they used until they are evicted, or until Rebuild API meshes and textures.");
 			add_int(R, "RemixApi", "TerrainWeightRes", "Terrain weight texture size", B, &r.terrain_weight_res,
@@ -608,6 +636,10 @@ namespace comp::host_settings
 				&r.statics_debug_plain_material, false,
 				"New static meshes (scene graph and draw capture) get an albedo-only material (no terrain-layer "
 				"normal, height, glow, cutout or vertex colour). Tells a material problem from a placement one.");
+			add_bool(St, "RemixApi", "CaptureOwnBlend", "Additive / multiply glass", L, &r.capture_own_blend, true,
+				"Draw capture: a lit draw that blends additively or as a multiply with its geometry's own alpha "
+				"property (glass such as Rex's brain dome or the Q-35's coils) is drawn with that blend. Off: every "
+				"such pass is dropped as a raster light pass, and that glass is not drawn.");
 
 			// ---- [RemixApi] unlit FX, particles, first person, glow tint ----
 			const char* Fx = "RemixApi: FX & first person";
@@ -616,6 +648,10 @@ namespace comp::host_settings
 				"The unlit material's texture is also its glow at this intensity, tinted by MaterialColor (a tinted one "
 				"needs ApiGlowTint, else no glow). 0 = lit, no glow. Additive draws get none: the runtime "
 				"already makes them emissive. New materials are built as the FX draw.");
+			add_bool(Fx, "RemixApi", "EmissiveTuning", "Emissive tuning (interiors)", L, &c.remix_api.emissive_tuning, true,
+				"Glow maps and unlit FX in interior cells get the [Route] constants and texture gains of "
+				"Data\\Config\\NewVegasRTX\\Emissive\\<plugin>.ini, tied to the light tuning's scale "
+				"(docs/light-tuning.md). New materials are built as surfaces draw.", hook_tuning);
 			add_bool(Fx, "RemixApi", "UnlitDebugLog", "Unlit FX: log each distinct draw", L, &r.unlit_debug_log, false,
 				"One [RemixApi] 'unlit draw' line per distinct draw: shaders, texture (D3D9 hash, rtx.conf list), UV "
 				"transform, vertex colour, MaterialColor, blend / test / cull state and where it went (API, or not drawn "
@@ -628,6 +664,10 @@ namespace comp::host_settings
 				"A glow map with a coloured EmittanceColor (and the unlit FX's MaterialColor) is tinted on the API "
 				"material: pushes rtx.fnvProtocol.apiGlowTint to the runtime (needs a runtime that has it). Off: coloured "
 				"glow is dropped (grey tints still scale it). Materials already built keep their tint until rebuilt.");
+			add_bool(Fx, "RemixApi", "EffectMembranes", "Kill effects: film and particles", L, &r.effect_membranes, true,
+				"The effect shaders of a kill (plasma goo, laser and alien disintegration) are sent through the API: the "
+				"glowing film over the actor, and the effect's additive particles (flames, sparks, drops). Off: no film, and "
+				"those particles stay on their old route.");
 			add_bool(Fx, "RemixApi", "ShaderBakeHair", "Hair albedo from the game's shader", L, &r.shader_bake_hair, true,
 				"Hair, beards and brows take their colour from the game's own hair shader, run on the CPU with its "
 				"lighting taken out, instead of the LayerMap blend. Baked on a background thread: the hair keeps its "
@@ -878,6 +918,13 @@ namespace comp::host_settings
 				add_float("Scopes", "Scopes", "MarkingRadiance", "Marking radiance", L, &c.scopes.marking_radiance, 2.0f,
 					0.0f, 100.0f, 0.1, "Their radiance with that color: 0 = the accent's lit or ink look, above 0 lit.");
 			}
+			add_float("Scopes", "Scopes", "AimSensitivity", "Mouse look through a lens", L, &c.scopes.aim_sensitivity,
+				1.0f, 0.05f, 4.0f, 0.01, "Multiplies the mouse look while aiming through a path-traced lens (in play, no "
+				"menu, Pip-Boy closed). 1 = unchanged. Hip fire, ironsights and the game's own scopes are not affected.");
+			add_bool("Scopes", "Scopes", "AimSensitivityByZoom", "Mouse look follows the magnification", L,
+				&c.scopes.aim_sensitivity_by_zoom, false, "While aiming through a lens, the mouse look is also divided "
+				"by the lens's current magnification (at 4x, a quarter), so the view turns by the same amount on screen "
+				"at every zoom. The multiplier above applies on top.");
 
 			// ---- [WeaponMotion] ----
 			{
@@ -908,6 +955,12 @@ namespace comp::host_settings
 				constexpr const char* kUp = "The reticle's up direction.";
 				add_info(E, kInfoScope, "Editing", s_scope_labels,
 					"The equipped scoped weapon, its installed mods and the section of its lens file the values go to.");
+				add(E, nullptr, "FNV.Scope.Overlay", "Show the lens in the world", Kind::Bool, Apply::Live,
+					&s_scope_overlay, 0.0, 0.0, 1.0, 0.0,
+					"While this menu is open, draws the lens over the game: the eyepiece and its radius (cyan), the "
+					"axis (yellow), the reticle's up (green), the objective and its radius (magenta) and the eye point "
+					"(orange). The part a field moves lights up while it changes. Needs a lens up: aimed, or at the "
+					"hip with [Scopes] LensAlways. Not saved; off at start.");
 				add_scope_float("FNV.Scope.EyepieceX", "Eyepiece X", &sf.eyepiece[0], -60.0f, 60.0f, 0.01, kSpace);
 				add_scope_float("FNV.Scope.EyepieceY", "Eyepiece Y", &sf.eyepiece[1], -60.0f, 60.0f, 0.01, kSpace);
 				add_scope_float("FNV.Scope.EyepieceZ", "Eyepiece Z", &sf.eyepiece[2], -60.0f, 60.0f, 0.01, kSpace);
@@ -1033,6 +1086,11 @@ namespace comp::host_settings
 						"its root, or a named node that moves on its own (a scope that recoils).", hook_scope_field,
 						node_labels, node_count);
 				}
+				add(E, nullptr, "FNV.Scope.ForceGeometry", "Force this geometry", Kind::Bool, Apply::Live,
+					&sf.force_geometry, sf.force_geometry ? 1.0 : 0.0, 0.0, 1.0, 0.0,
+					"On: the lens always uses the geometry values here, with no check against the weapon's mesh "
+					"(Fit = force). For a scope the mesh fit turns down, which would keep the game's 2D scope; the "
+					"log warns when it is used. Off: Fit = file.", hook_scope_field);
 				add(E, nullptr, "FNV.Scope.Combination", "Only for these weapon mods", Kind::Bool, Apply::Live,
 					&sf.combination, sf.combination ? 1.0 : 0.0, 0.0, 1.0, 0.0,
 					"On: the values go to the section for the installed mod combination ([Lens.<slots>]). Off: the "
@@ -1064,8 +1122,8 @@ namespace comp::host_settings
 			add_int(Li, "Lights", "IntensityPercent", "Intensity %", L, &c.lights.intensity_percent, 100, 0, 10000, 1,
 				"Multiplier on the lights' diffuse colour.", hook_lights);
 			add_enum(Li, "Lights", "RangeMode", "Range", L, &c.lights.range_mode, 0, kLightRangeModes, 3,
-				"How far each light reaches: its radius, the distance at which its attenuation reaches 1/255, or no limit.",
-				hook_lights);
+				"How far each light reaches: its radius, the distance at which its attenuation reaches 1/255, or no limit. "
+				"A light with no distance falloff (JIP LN NVSE's own lights) keeps its radius.", hook_lights);
 			add_int(Li, "Lights", "EffectLightForward", "Pip-Boy light forward", L, &c.lights.effect_forward, 1, 0, 1000, 1,
 				"Units ahead of the eye the Pip-Boy light is placed in first person (0 = where the engine puts it).", hook_lights);
 			add_int(Li, "Lights", "EffectLightThirdPersonForward", "Pip-Boy light forward (3rd person)", L,
@@ -1073,10 +1131,25 @@ namespace comp::host_settings
 				"Third person: units ahead of the engine's light position (on the player's body) along the view.", hook_lights);
 			add_int(Li, "Lights", "FollowerIntensityPercent", "Pip-Boy light intensity %", L, &c.lights.follower_intensity_percent,
 				100, 0, 100000, 10, "Extra multiplier on the Pip-Boy light.", hook_lights);
+			add_bool(Li, "Lights", "Tuning", "Light tuning (interiors)", L, &c.lights.tuning, true,
+				"Placed lights in interior cells get the gains and moved positions of Data\\Config\\NewVegasRTX\\Lights\\"
+				"<plugin>.ini, which bring them to vanilla's brightness on the path tracer (docs/light-tuning.md). "
+				"Switching it reads the files again.", hook_tuning);
+			add_bool(Li, "Lights", "TuningCellRules", "Light tuning: cell gains", L, &c.lights.tuning_cell_rules, false,
+				"With Light tuning: also the files' [Cell] gains (per-cell brightness, a prediction until checked in "
+				"game), which scale that cell's emissive surfaces too.", hook_tuning);
 
 			// ---- [SunCycle] / [MoonCycle] ----
 			add_bool("SunCycle", "SunCycle", "Enabled", "Drive the sun from the game", L, &c.sun_cycle.enabled, true,
 				"Push the engine's sun direction to rtx.atmosphere.sun* every frame. Off = Remix defaults.");
+			add_float("SunCycle", "SunCycle", "DiscSizeScale", "Sun disc size (x the game's)", L,
+				&c.sun_cycle.disc_size_scale, 1.0f, 0.0f, 10.0f, 0.05,
+				"The sun disc is drawn as large as the game draws its sun (about 6 deg across at noon, 9 deg when "
+				"lower) times this. 0 = Remix's own Sun Size (3 deg).");
+			add_float("SunCycle", "SunCycle", "ShadowSoftnessDeg", "Sun shadow softness (deg)", L,
+				&c.sun_cycle.shadow_softness_deg, 0.27f, 0.0f, 10.0f, 0.01,
+				"While the disc follows the game, the sun's shadows keep this softness (the light's angular radius) "
+				"instead of following the large disc. 0.27 is the real sun. 0 = shadows follow the disc.");
 			add_bool("MoonCycle", "MoonCycle", "Enabled", "Drive the moon from the game", L, &c.moon_cycle.enabled, true,
 				"Push the engine's moon direction to rtx.atmosphere.moon0.* every frame. Off = Remix defaults.");
 
@@ -1107,6 +1180,13 @@ namespace comp::host_settings
 				"The engine hooks that capture each skinned object's bone palette (installed at startup). The "
 				"Remix-API skinned path needs them: off, skinned actors are not drawn.");
 
+			// ---- [Compatibility] ----
+			add_bool("Compatibility", "Compatibility", "SkipStaleRenderPasses", "Skip freed render passes", L,
+				&c.compatibility.skip_stale_render_passes, true,
+				"Skip a render pass another mod left in a draw list after it was freed (a crash with JIP LN and "
+				"Johnny Guitar water reflections, #129). One draw is skipped instead of a crash; a WARN names it. Works "
+				"while the render-pass dispatcher hook is installed.");
+
 			// ---- [Diagnostics] / [Tracer] ----
 			add_bool("Diagnostics", "Diagnostics", "Enabled", "Diagnostic log", S, &c.diagnostics.enabled, false,
 				"Register the diagnostics module (ffp_proxy.log).");
@@ -1114,6 +1194,9 @@ namespace comp::host_settings
 				100000000, 1000, "Time before the diagnostic frames are logged.");
 			add_int("Diagnostics", "Diagnostics", "LogFrames", "Frames logged", S, &c.diagnostics.log_frames, 3, 0,
 				1000, 1, "Frames the diagnostics module logs.");
+			add_bool("Diagnostics", "Diagnostics", "LightDump", "Light dump per interior cell", L, &c.diagnostics.light_dump,
+				false, "Once each interior cell has settled, every registry light (form IDs, plugin, cell, values, the tuning "
+				"rule applied) is written to rtx-remix\\logs\\lightdumps\\cell-<id>-cut<n>.json.");
 			add_int("Tracer", "Tracer", "BacktraceDepth", "Backtrace depth", S, &c.tracer.backtrace_depth, 8, 0, 62, 1,
 				"Call-stack frames recorded per traced call. 0 = none.");
 
@@ -1439,6 +1522,7 @@ namespace comp::host_settings
 		// the menu state, with no round trip.
 		auto& bridge = shared::common::remix_api::get().m_bridge;
 		const bool menu_open = bridge.GetUIState && bridge.GetUIState() != REMIXAPI_UI_STATE_NONE;
+		game::scopes::editor::overlay(s_scope_overlay && menu_open);
 		static bool s_menu_was_open = false;
 		const bool closed_now = s_menu_was_open && !menu_open;
 		s_menu_was_open = menu_open;

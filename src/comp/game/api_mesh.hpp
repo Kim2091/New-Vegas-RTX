@@ -523,6 +523,7 @@ namespace comp::game::api
 	{
 		auto* b = bridge();
 		if (!b || !hash || !mesh || verts.empty() || indices.empty()) return false;
+		if (!mesh_refresh_supported()) return false;   // the caller builds a new mesh
 
 		remixapi_MeshInfoSurfaceTriangles surf = {};
 		surf.vertices_values = verts.data();

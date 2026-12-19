@@ -624,6 +624,31 @@ namespace comp::game::tex_pack
 		}
 	}
 
+	namespace
+	{
+		PathRec* record_of(IDirect3DBaseTexture9* tex)
+		{
+			auto& G = g();
+			const uint32_t ep = G.epoch.load(std::memory_order_acquire);
+			if (tex == G.memo_tex && ep == G.memo_epoch) return G.memo_rec;
+			AcquireSRWLockShared(&G.lock);
+			const auto it = G.by_tex.find(tex);
+			PathRec* rec = it != G.by_tex.end() ? it->second : nullptr;
+			ReleaseSRWLockShared(&G.lock);
+			G.memo_tex = tex;
+			G.memo_rec = rec;
+			G.memo_epoch = ep;
+			return rec;
+		}
+	}
+
+	std::string path_of(IDirect3DBaseTexture9* tex)
+	{
+		if (!tex || !g_hook_installed) return {};
+		const PathRec* rec = record_of(tex);
+		return rec ? rec->diffuse : std::string();
+	}
+
 	bool path_under(IDirect3DBaseTexture9* tex, const char* folder)
 	{
 		if (!tex || !folder || !g_hook_installed) return false;

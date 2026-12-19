@@ -169,6 +169,13 @@ namespace comp::game::engine_class
 	// land layout).
 	bool land(bool shader);
 
+	// The layers the engine binds for the land pass in progress. LAND1O ..
+	// LAND7O4_SimpleShp name their layer count (the base maps on stages
+	// 0 .. N-1) and, outside the Simple variants, bind the layers' normal maps
+	// from stage 7. False for every other pass (LANDDIFF .., LANDAD .. and
+	// LANDO_Am carry no layer count) and outside the dispatcher.
+	bool land_pass_layout(int& layers, bool& normals);
+
 	// Land LOD (ADT_Mn, ADT_MnShp, LANDLO_A, or a PS with LOD samplers). With a
 	// NORMAL it is the near land LOD, without one the far LOD.
 	bool land_lod(const shared::common::PsSlotMap* psmap, bool with_normal);
@@ -185,9 +192,10 @@ namespace comp::game::engine_class
 	// The PS slot map the routes read: the reflected one when the bound PS
 	// carries a constant table, else, when the engine names the pass, the
 	// vanilla layout of that pass (albedo on stage 0, the normal map on 1,
-	// FaceGen maps, water and NoLighting constants at the registers every
-	// shader package uses). A PS compiled without reflection data then still
-	// routes and binds its albedo. Logged once per (PS, pass type).
+	// FaceGen maps, a land pass's layers, water and NoLighting constants at
+	// the registers every shader package uses). A PS compiled without
+	// reflection data then still routes and binds its albedo. Logged once per
+	// (PS, pass type).
 	const shared::common::PsSlotMap* ps_map(const shared::common::PsSlotMap* reflected);
 
 	// Present: the periodic summary line.

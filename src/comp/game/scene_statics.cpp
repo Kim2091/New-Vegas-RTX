@@ -13,6 +13,7 @@
 #include "nvse_link.hpp"
 
 #include "shared/common/config.hpp"
+#include "shared/fnv_exe.hpp"
 #include "shared/common/ffp_state.hpp"
 #include "shared/common/ps_reflect.hpp"
 #include "shared/common/vs_reflect.hpp"
@@ -2413,6 +2414,49 @@ namespace comp::game::scene_statics
 		// gloss without a material.
 		constexpr uint32_t kMatEmissive = 0x28, kMatEmitOverride = 0x34;
 		constexpr float kNoMaterialGloss = 30.0f;
+		// The EmittanceColor the engine hands the lighting shaders (0xC03180):
+		// the emissive colour above, and with HDR on (the byte at 0x11F941E)
+		// times the material's emissive mult (+0x40) and times a float of the
+		// image space (*(*(*(*0x11F91AC + 8) + 4) + 0x6C) + 0xC). The draw
+		// route reads the shader constant, which holds that product; the static
+		// route reads the material, so it multiplies the same way. Both clamp
+		// to 1 (8-bit levels).
+		constexpr uint32_t kMatEmissiveMult = 0x40;
+		constexpr uintptr_t kHdrOnFlag = 0x011F941E, kImageSpaceRoot = 0x011F91AC;
+
+		float emittance_mult(uintptr_t mp)
+		{
+			if (!fnv_exe::known()) return 1.0f;
+			uint8_t hdr = 0;
+			if (!sg::read_u8(kHdrOnFlag, hdr) || !hdr)
+			{
+				static bool s_logged_off = false;
+				if (!s_logged_off)
+				{
+					s_logged_off = true;
+					shared::common::log("SceneStatics", "static glow: HDR off (0x11F941E), EmittanceColor as the material "
+						"holds it (no emissive mult), as the engine's 0xC03180", shared::common::LOG_TYPE::LOG_TYPE_STATUS);
+				}
+				return 1.0f;
+			}
+			float mult = 1.0f, is = 1.0f;
+			if (!sg::read_f32(mp + kMatEmissiveMult, mult) || !std::isfinite(mult) || mult < 0.0f) mult = 1.0f;
+			uint32_t p = 0;
+			const bool is_ok = sg::read_u32(kImageSpaceRoot, p) && p && sg::read_u32(p + 8, p) && p &&
+				sg::read_u32(p + 4, p) && p && sg::read_u32(p + 0x6C, p) && p && sg::read_f32(p + 0xC, is) &&
+				std::isfinite(is) && is >= 0.0f;
+			if (!is_ok) is = 1.0f;
+			static bool s_logged = false;
+			if (!s_logged)
+			{
+				s_logged = true;
+				shared::common::log("SceneStatics", std::format("static glow: HDR on, EmittanceColor x the material's "
+					"emissive mult (first: {:g}) x the image space's value ({}) as the engine's 0xC03180", mult,
+					is_ok ? std::format("{:g}", is) : std::string("not readable, 1")),
+					shared::common::LOG_TYPE::LOG_TYPE_STATUS);
+			}
+			return mult * is;
+		}
 
 		void take_members()
 		{
@@ -2555,6 +2599,8 @@ namespace comp::game::scene_statics
 				uint32_t ext = 0;
 				if (!(sg::read_u32(mp + kMatEmitOverride, ext) && ext && sg::read_block(ext, e, sizeof(e))))
 					sg::read_block(mp + kMatEmissive, e, sizeof(e));
+				const float em = emittance_mult(mp);
+				for (float& x : e) x *= em;
 				const uint8_t c[3] = { unorm8(e[0]), unorm8(e[1]), unorm8(e[2]) };
 				if (c[0] < 254 || c[1] < 254 || c[2] < 254)
 				{
@@ -2620,6 +2666,7 @@ namespace comp::game::scene_statics
 					((sf >> 10) & 3u) == kNiDrawCw);
 			}
 			md.path = "seed";
+			md.placed_ref = true;   // the owner map's non-actor references
 			md.plain = cfg().statics_debug_plain_material;
 			const uint64_t mkey = material::key(md);
 			auto mit = g_mats.find(mkey);
@@ -3390,7 +3437,7 @@ namespace comp::game::scene_statics
 				"unseen {}, movers {}, absorbed {}, small {}, geos {}{}) hidden={} "
 				"shown={} polled={} deferred={} [{}] stale={} | refused[{}] (new +{}) | cells={} ownerMap={}/{} pins={} "
 				"uploadKiB={} bufferMismatch={} windowMismatch={} | handshake waits={} "
-				"timeouts={} skippedDead={} | faults={}{}",
+				"timeouts={} skippedDead={} stalePasses={} | faults={}{}",
 				g_c.discovered, candidates, unrecorded, backoff, anchor_tries, queued, g_claimed, g_c.created,
 				g_c.create_failed, claims, g_live, hidden, switch_leaves,
 				g_meshes.size(), g_c.meshes_built, g_c.meshes_shared, g_mats.size(), g_c.materials_built,
@@ -3405,7 +3452,7 @@ namespace comp::game::scene_statics
 				g_c.stale_records, reasons.empty() ? std::string("-") : reasons, g_c.refused_new,
 				g_cells.size(), nvse_link::facts().owners, nvse_link::facts().owner_geos, nvse_link::facts().pins,
 				g_c.upload_bytes >> 10, g_c.buffer_mismatch, g_c.window_mismatch,
-				hs.resolve_waits, hs.resolve_wait_timeouts, hs.resolves_skipped_dead, faults,
+				hs.resolve_waits, hs.resolve_wait_timeouts, hs.resolves_skipped_dead, hs.stale_passes, faults,
 				(g_draw_instance ? std::format(" drawInstance={}", g_c.di_draws) : std::string()) +
 					std::format(" hiddenBy[appCulled {} cellCulled {} detached {} disabled {} rootSwap {} switchOff {}]",
 						g_c.hidden_by[0], g_c.hidden_by[1], g_c.hidden_by[2], g_c.hidden_by[3], g_c.hidden_by[4],
@@ -3708,7 +3755,8 @@ namespace comp::game::scene_statics
 				}
 				else if (func != D3DCMP_ALWAYS) return refuse(rec, Reason::AlphaFunc);
 			}
-			material::blend_test_as_cutout(md);
+			// md.diffuse is set further down; the albedo the PS samples is bound now.
+			material::blend_test_as_cutout(md, ffp.cur_texture(psmap->slot(PsSlotRole::Diffuse)));
 			dr.claim = md.blend ? (md.alpha_func ? kClaimBlendTest : kClaimBlend) : (md.alpha_func ? kClaimTest : 0u);
 
 			// Buffers the engine streams into or refills can't be cached
@@ -3808,6 +3856,7 @@ namespace comp::game::scene_statics
 				dr.diffuse_d3d = ed.d3d;
 			}
 			md.path = "scene";
+			md.placed_ref = true;   // the owner map's non-actor references
 			md.plain = r.statics_debug_plain_material;
 			if (dr.col.ok() && material::hair_tint(psmap, dr.hair_tint))
 			{

@@ -23,6 +23,7 @@
 #include "comp/game/menu_scene.hpp"
 #include "comp/game/engine_class.hpp"
 #include "comp/game/ui_boundary.hpp"
+#include "comp/game/vats_highlight.hpp"
 
 /*
  * Draw routing (docs/fnv-api-only.md).
@@ -385,8 +386,15 @@ namespace comp
 			(d.Usage & D3DUSAGE_RENDERTARGET) != 0;
 	}
 
-	// The stage-0 texture apply_ps_protocol leaves bound: the PS's diffuse
-	// texture when it names one and the game bound it, else the AlbedoStage pick.
+	// The stage-0 texture the draw in progress carries on a D3D9 route, once
+	// setup_albedo_texture and apply_ps_protocol have run: the PS's diffuse
+	// texture when it names one and the game bound it, else the AlbedoStage
+	// pick. The routing tests ask before either has run, so it is worked out
+	// from the game's own bindings (albedo_stage_pick), never read back from
+	// the last draw that was set up: a draw whose PS names no diffuse (a
+	// shader without a constant table under a pass with no vanilla layout, a
+	// lighting-only pass) would otherwise be judged by another draw's texture,
+	// and take the D3D9 route whenever that one was a bulb's or a flame's.
 	static IDirect3DBaseTexture9* protocol_albedo(const shared::common::ffp_state& ffp,
 		const shared::common::PsSlotMap* psmap)
 	{
@@ -394,7 +402,7 @@ namespace comp
 		const uint8_t slot = psmap && psmap->any_classified
 			? psmap->slot(shared::common::PsSlotRole::Diffuse) : PsSlotMap::kNoSlot;
 		IDirect3DBaseTexture9* tex = slot != PsSlotMap::kNoSlot ? ffp.cur_texture(slot) : nullptr;
-		return tex ? tex : ffp.last_albedo_stage0();
+		return tex ? tex : ffp.albedo_stage_pick();
 	}
 
 	// A Pip-Boy NOLIGHT draw that blends a render-target texture over the mesh.
@@ -766,6 +774,57 @@ namespace comp
 	}
 
 	/*
+	 * VATS (game/vats_highlight.hpp): a draw of the target into the engine's
+	 * highlight mask, or the image-space pass that turns the mask into the
+	 * highlight. Returns false when the draw is neither (or the overlay
+	 * pass cannot be redirected) and takes the ordinary routes.
+	 *
+	 * A mask draw goes to the device with the game's shaders inside the
+	 * raster-only query; without the query it is not drawn, as before. The
+	 * overlay pass is drawn into the wrapper's own target with a black
+	 * scene. None of the world routes or camera hooks see either.
+	 */
+	template <typename DrawFn>
+	static bool vats_draw(IDirect3DDevice9* dev, const char* mask_route, const char* overlay_route, DrawFn&& draw,
+		HRESULT& hr)
+	{
+		auto& ffp = shared::common::ffp_state::get();
+		if (game::vats_highlight::mask_bound())
+		{
+			game::frame_stats::note_route(mask_route);
+			const bool skinned = ffp.cur_decl_is_skinned();
+			fnv_disengage(dev);
+			remix_protocol::none(dev);
+			const bool query = game::force_raster_only(dev);
+			hr = (query || game::raster_only_active()) ? draw() : S_OK;
+			if (query) game::end_raster_only(dev);
+			// The bone state as after any pass of a skinned object.
+			if (skinned) game::skinned_pass_done();
+			game::vats_highlight::note_mask_draw();
+			return true;
+		}
+
+		// One classifier lookup per pixel shader change, not per draw (the
+		// classifier keeps every shader alive, so a pointer names one shader).
+		static IDirect3DPixelShader9* s_ps = nullptr;
+		static const shared::common::PsSlotMap* s_map = nullptr;
+		if (ffp.last_ps() != s_ps)
+		{
+			s_ps = ffp.last_ps();
+			s_map = shared::common::g_ps_classifier.classify(s_ps);
+		}
+		const auto* map = s_map;
+		if (!map || map->vats_scene_slot == shared::common::PsSlotMap::kNoSlot) return false;
+		if (!game::vats_highlight::begin_overlay(dev, map->vats_scene_slot, map->ps_hash)) return false;
+		game::frame_stats::note_route(overlay_route);
+		fnv_disengage(dev);
+		remix_protocol::none(dev);
+		hr = game::raster_only_active() ? draw() : S_OK;
+		game::vats_highlight::end_overlay(dev);
+		return true;
+	}
+
+	/*
 	 * A draw after the frame's UI boundary (game/ui_boundary.hpp): the 2D
 	 * interface, rasterised as the game draws it. The runtime's RTX injection
 	 * runs before the first one to the back buffer; until it has run, a
@@ -804,6 +863,15 @@ namespace comp
 		if (auto* d = diagnostics::get()) {
 			d->harvest_draw();
 			d->on_draw_primitive(ffp.draw_call_count(), PrimitiveType, StartVertex, PrimitiveCount);
+		}
+
+		// VATS: the target drawn into the highlight mask, and the highlight pass.
+		if (HRESULT vats_hr = S_OK; vats_draw(dev, "DP_PASS_VATS_MASK", "DP_PASS_VATS_OVERLAY",
+			[&]() { return dev->DrawPrimitive(PrimitiveType, StartVertex, PrimitiveCount); }, vats_hr))
+		{
+			ctx.restore_all(dev);
+			ctx.reset_context();
+			return vats_hr;
 		}
 
 		// The HUD and interface after the frame's UI boundary: rasterised as drawn.
@@ -920,6 +988,12 @@ namespace comp
 				hr, desc, true));
 			im->m_stats._drawcall_prim.track_single();
 		}
+		else if (game::api_submit::gpu_particle_pass() && game::api_submit::try_gpu_particles(dev, desc))
+		{
+			// An effect shader's particles, as on the indexed path.
+			game::frame_stats::note_route("DP_API_GPU_PARTICLES");
+			im->m_stats._drawcall_prim.track_single();
+		}
 		else if (!game::engine_class::carries_base(psmap) ||
 			(ffp.cur_decl_has_normal() && game::engine_class::land_lod(psmap, true)))
 		{
@@ -986,6 +1060,16 @@ namespace comp
 		}
 
 		im->m_stats._drawcall_indexed_prim_incl_ignored.track_single();
+
+		// VATS: the target drawn into the highlight mask, and the highlight pass.
+		if (HRESULT vats_hr = S_OK; vats_draw(dev, "PASS_VATS_MASK", "PASS_VATS_OVERLAY", [&]() {
+			return dev->DrawIndexedPrimitive(PrimitiveType, BaseVertexIndex, MinVertexIndex, NumVertices, startIndex, primCount);
+		}, vats_hr))
+		{
+			ctx.restore_all(dev);
+			ctx.reset_context();
+			return vats_hr;
+		}
 
 		// The HUD and interface after the frame's UI boundary: rasterised as drawn.
 		if (game::ui_boundary::in_ui())
@@ -1095,6 +1179,15 @@ namespace comp
 			im->m_stats._drawcall_indexed_prim.track_single();
 			im->m_stats._drawcall_indexed_prim_using_vs.track_single();
 		}
+		else if (ffp.cur_decl_is_skinned() && game::api_submit::membrane_pass())
+		{
+			PROFILE_ZONE_N("route_SKINNED_MEMBRANE");
+			// An effect shader's film over the actor (a plasma kill's goo, the
+			// laser disintegration): its own API instance, or not drawn.
+			route_tag(diag, game::api_submit::try_membrane(dev, desc) ? "API_MEMBRANE" : "SKINNED_SKIP_MEMBRANE");
+			game::skinned_pass_done();
+			im->m_stats._drawcall_indexed_prim.track_single();
+		}
 		else if (ffp.cur_decl_is_skinned())
 		{
 			PROFILE_ZONE_N("route_SKINNED");
@@ -1166,6 +1259,14 @@ namespace comp
 						MinVertexIndex, NumVertices, startIndex, primCount);
 				},
 				hr, desc, false));
+			im->m_stats._drawcall_indexed_prim.track_single();
+		}
+		else if (game::api_submit::gpu_particle_pass() && game::api_submit::try_gpu_particles(dev, desc))
+		{
+			// An effect shader's particles (the sparks off a burning body): the
+			// GPU particle shader replayed on the CPU, through the API.
+			PROFILE_ZONE_N("route_API_GPU_PARTICLES");
+			route_tag(diag, "API_GPU_PARTICLES");
 			im->m_stats._drawcall_indexed_prim.track_single();
 		}
 		else if (!game::engine_class::carries_base(psmap))

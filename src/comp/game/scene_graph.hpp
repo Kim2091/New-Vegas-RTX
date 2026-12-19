@@ -440,6 +440,7 @@ namespace comp::game::scene_graph
 		uint64_t deaths = 0;
 		uint64_t deaths_off_thread = 0;   // not on the render thread
 		uint64_t passes_off_thread = 0;   // dispatcher calls not on the render thread (passed through)
+		uint64_t stale_passes = 0;        // freed render passes skipped ([Compatibility] SkipStaleRenderPasses)
 		// Handshake: destructors that waited for a read of their own
 		// geometry, waits that hit the cap, and reads that found their
 		// geometry already dead.
@@ -448,6 +449,11 @@ namespace comp::game::scene_graph
 		uint64_t resolves_skipped_dead = 0;
 	};
 	HookStats hook_stats();
+
+	// Freed render passes skipped so far and the return address of the last
+	// skip. Only atomics: safe to read from the crash handler.
+	struct StalePassInfo { uint64_t count = 0; uintptr_t last_caller = 0; };
+	StalePassInfo stale_pass_info();
 
 	// The thread that runs Present (recorded by the first call).
 	void note_render_thread();

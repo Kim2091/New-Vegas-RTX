@@ -45,7 +45,11 @@ The wrapper is built on xoxor4d's
 ## Requirements
 
 - Fallout: New Vegas 1.4.0.525 (Steam or GOG). The engine hooks use fixed
-  addresses and are switched off on any other executable.
+  addresses and are switched off on any other executable. **Epic Games Store
+  copies** (1.4.0.1338) must be run through the
+  [Epic Games Patcher](https://www.nexusmods.com/newvegas/mods/81281) first,
+  which turns the executable back into 1.4.0.525 (see "Epic Games Store
+  copies" below).
 - [xNVSE](https://github.com/xNVSE/NVSE) 6.4.8 or newer.
 - The RTX Remix runtime and bridge from a New Vegas RTX release package, or
   built from the `runtime/` submodule (see "Building from source"). The wrapper
@@ -77,6 +81,42 @@ background, cut detection) are off, and `[NvseLink]` in the log says why.
 With Mod Organizer 2, files that belong in the game folder can be installed
 with Root Builder; `remix-comp.ini` is read from the folder that holds the
 wrapper's `d3d9.dll`.
+
+### Epic Games Store copies
+
+After the [Epic Games Patcher](https://www.nexusmods.com/newvegas/mods/81281),
+the Epic copy works like the Steam and GOG ones, with these differences:
+
+- **Game folder.** The game folder is the language folder that holds
+  `FalloutNV.exe`, for example `Fallout New Vegas English`. Install xNVSE and
+  New Vegas RTX there.
+- **Starting the game.** Start it from the Epic Games Launcher, or from Heroic
+  on Linux, not with `nvse_loader.exe`. The patched `FalloutNV.exe` loads
+  xNVSE by itself through `nvse_steam_loader.dll`, which comes with xNVSE.
+- **The patcher's Epic check.** The patched executable checks for the Epic
+  launcher early at startup. If the check fails, the game closes before its
+  window opens, with no message from the game itself. It needs:
+  - the Epic Games Launcher's registry key `HKEY_CLASSES_ROOT\com.epicgames.launcher`;
+  - `EOSSDK-Win32-Shipping.dll` in the game folder (the Epic copy ships it);
+  - a start by the Epic launcher. Started any other way, the game asks the
+    Epic Games Launcher to start it again and closes.
+
+  New Vegas RTX checks the first two at startup. If one is missing, it shows a
+  message box and writes the reason to `remix-comp.log`.
+- **Linux (Heroic or Wine).** Heroic does not create the launcher's registry
+  key, so add it to the game's Wine prefix once:
+
+  ```
+  WINEPREFIX="<the game's prefix>" wine reg add 'HKCR\com.epicgames.launcher' /ve /d 'URL:com.epicgames.launcher Protocol' /f
+  ```
+
+  Then start the game from Heroic, which passes the launcher's `-EpicPortal`
+  argument.
+- **Settings and saves.** The game's INIs (`Fallout.ini`, `FalloutPrefs.ini`,
+  `FalloutCustom.ini`) and saves are in `Documents\My Games\FalloutNV_Epic`,
+  not in `FalloutNV`. Change INI settings there. The wrapper reads its INI
+  snapshot and the archive list from that folder. `plugins.txt` stays in
+  `%LOCALAPPDATA%\FalloutNV`.
 
 ### Setup checklist
 
@@ -144,7 +184,9 @@ lens cannot be placed with confidence keeps the game's own scope.
   file's geometry is used when the mesh confirms it; the log has one
   `Scopes: fit for ...` line per weapon saying which was used and why. With
   `FitLens=0` the lens file's geometry is used as written, checked only by its
-  `Models` paths. The lens rides the first-person weapon node (or the scope's
+  `Models` paths. A lens file with `Fit = force` (the Scope editor's **Force
+  this geometry**) always uses its own geometry, with no check and a log
+  warning, for a modded scope the fit can't place. The lens rides the first-person weapon node (or the scope's
   own node), so it moves with the gun. Its magnification is the entry's, or
   by default the zoom
   the game would have applied: `tan(fDefaultWorldFOV / 2) / tan(scopeFOV / 2)`,
@@ -157,6 +199,15 @@ lens cannot be placed with confidence keeps the game's own scope.
   default magnification up to three times it (`[Scopes] VariableZoomAll`,
   default on); otherwise the zoom is fixed. Each aim starts at the default
   magnification. Zoom steps click with the game's `UIMenuPrevNext` sound.
+- **Mouse look through a lens** (`[Scopes] AimSensitivity`,
+  `AimSensitivityByZoom`, default off): while aiming through a lens, in play
+  with no menu and the Pip-Boy closed, the mouse movement the game reads is
+  multiplied by `AimSensitivity` (0.05 to 4, default 1), and with
+  `AimSensitivityByZoom=1` also divided by the lens's current magnification,
+  so high zoom is as easy to aim as no zoom. Hip fire, ironsights and the
+  game's own scopes are unchanged, and the game's `fMouseSensitivity` is never
+  touched. Needs the NVSE plugin; the gamepad's stick is not scaled. Live in
+  Host Settings.
 - **Vision modes:** night by default on scopes with night vision (flags2
   `0x1000`; the game's own night-vision image-space effect stays off for lens
   weapons), unless the entry's `VisionMode` says otherwise. `[Scopes]
@@ -221,10 +272,9 @@ lens cannot be placed with confidence keeps the game's own scope.
   `AlignStrength` (0..1, default 1) blends from the weapon's ironsights pose
   to the eye point. `AimDebugLog=1` logs the alignment every frame for the
   first 2 s of each aim.
-- **Needs:** a runtime whose bridge client supports
-  `remixapi_CameraInfoLensEXT` with its accent, edge and night-tint fields
-  (the log says `[Scopes] the bridge client forwards CameraInfoLensEXT ...` or
-  `does NOT`),
+- **Needs:** a Remix runtime and bridge that draw lenses and take a fallback
+  camera (the log says `[Scopes] the runtime draws lenses ...` or
+  `this Remix runtime does not draw lenses`),
   the engine monitor plugin (EditorIDs are read from the plugin files in its
   load order) and `[RemixApi] FallbackCamera=1`, since the lens rides on that
   camera. The wrapper sets `rtx.lens.enable` on the first lens.
@@ -303,7 +353,11 @@ equipped scoped weapon's entry live (its **Editing** line names the weapon,
 its installed mods and the section). Changing a value on a weapon without an
 entry creates one. **Only for these weapon mods** sends the values to the
 installed combination's section instead of `[Lens]`. **Save scope** writes the
-file; **Reload scope files** reads every file again.
+file; **Reload scope files** reads every file again. **Show the lens in the
+world** (not saved, off at start) draws the lens as it goes out over the game
+while the Remix menu is open: eyepiece and radius, axis, up, objective and
+radius, eye point; the part a changed field moves is highlighted. Edits apply
+while aiming too, as long as the weapon keeps a lens.
 
 - **Engine hooks** (installed at startup when the setting is on; each one
   passes through for anything but a weapon with a lens entry):
@@ -381,6 +435,19 @@ name with `<user>`.
 Press **F8** in game to mark a moment: it writes a `[Mark]` line to both logs
 and saves a screenshot, so a report can point at where a problem shows.
 
+## Light tuning
+
+Placed lights and glow maps in interiors can be brought to vanilla's
+brightness on the path tracer with per-plugin rule files (`[Lights] Tuning`,
+`[RemixApi] EmissiveTuning`; both on by default, set them to 0 to go
+back to the plain lights). See
+[Light and emissive tuning](docs/light-tuning.md).
+
+The game's screen effects (fades, hit blur and double vision, scope and chem
+tints, explosion blur) are redrawn on the path-traced picture by the "New
+Vegas Screen Effects" effect in `remix-shaders`. They are on by default
+(`[ScreenEffects]`). See [Screen effects from the game](docs/screen-effects.md).
+
 ## Making Remix mods
 
 To package a Remix mod so that players can sort it in Mod Organizer 2 or Vortex, see
@@ -412,7 +479,7 @@ Requirements for the wrapper and plugin:
 ```bat
 build.bat                       :: release d3d9.dll and NewVegasRTX-Reporter.exe
 build.bat debug                 :: debug build
-build.bat --release-tag 1.3.0   :: release build that reports "release 1.3.0" in its log (default: dev)
+build.bat --release-tag 1.4.0   :: release build that reports "release 1.4.0" in its log (default: dev)
 build.bat --tracy               :: link the Tracy profiler client
 
 nvse_plugin\build_plugin.bat    :: release fnv_remix_nvse.dll
@@ -424,7 +491,8 @@ commit: the wrapper compares the plugin's build with its own.
 
 The wrapper is C++ (`/std:c++latest`) with the static CRT. It links MinHook,
 Dear ImGui and miniz from `deps\` and D3DX9 from the DirectX SDK. `tests\`
-holds small standalone tests, each with its own `build_test.bat`.
+holds small standalone tests, each with its own `build_test.bat`. On Linux,
+`tests/run-linux.sh` builds them all with clang-cl and runs them under Wine.
 
 ## Project layout
 
@@ -443,10 +511,17 @@ remix-comp.ini   Default configuration
 
 ## Known limitations
 
-- Only `FalloutNV.exe` 1.4.0.525 is supported.
+- Only `FalloutNV.exe` 1.4.0.525 is supported: Steam, GOG, or an Epic Games
+  Store copy after the
+  [Epic Games Patcher](https://www.nexusmods.com/newvegas/mods/81281), started
+  from the Epic Games Launcher or Heroic (see "Epic Games Store copies"). The
+  unpatched Epic executable (1.4.0.1338) is a different compile of the game,
+  so none of the engine addresses the mod uses match. On it the engine
+  features and the xNVSE plugin stay off, so the world does not render, and
+  the game shows a message at startup that points to the patcher.
 - Post-process effects and screen-space overlays are rasterised, not traced.
 - Picture-in-picture scopes (render-to-texture cameras) show an empty view.
-- Known issues in this release are listed in [CHANGELOG.md](CHANGELOG.md).
+- Known issues in each release are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

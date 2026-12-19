@@ -3,6 +3,7 @@
 
 #include <sstream>
 
+#include "nvse_link.hpp"
 #include "shared/common/config.hpp"
 #include "shared/common/remix_api.hpp"
 
@@ -76,17 +77,67 @@ namespace comp::game::weather
 			return (w.classification & FLAG_CLOUDY) ? CLOUDY : CLEAR;
 		}
 
+		// The loaded plugin files by load index, from the NVSE plugin's load
+		// order ("IX Name" per line). Read once the list is readable (the game's
+		// data is loaded, this is the plugin's thread); the load order does not
+		// change within a session. Without the plugin it stays empty and only
+		// the form ID and the class are reported.
+		constexpr uint32_t PLUGIN_RETRY_FRAMES = 60;
+		std::string s_plugin[256];
+		bool s_plugins_read = false;
+		uint32_t s_plugins_tried = 0;
+
+		void read_plugins(uint32_t frame)
+		{
+			if (s_plugins_read) return;
+			if (s_plugins_tried && frame - s_plugins_tried < PLUGIN_RETRY_FRAMES) return;
+			s_plugins_tried = frame ? frame : 1;
+			if (!nvse_link::live()) return;
+			const std::string list = nvse_link::load_order();
+			if (list.empty()) return;
+			int count = 0;
+			for (size_t at = 0; at < list.size();)
+			{
+				const size_t end = (std::min)(list.find('\n', at), list.size());
+				const std::string line = list.substr(at, end - at);
+				at = end + 1;
+				if (line.size() < 4 || line[2] != ' ') continue;
+				const unsigned long index = std::strtoul(line.substr(0, 2).c_str(), nullptr, 16);
+				const std::string name = trim(line.substr(3));
+				if (index > 0xFE || name.empty() || name.front() == '(') continue;
+				s_plugin[index] = name;
+				count++;
+			}
+			s_plugins_read = true;
+			log(std::format("{} plugin files: DLC and mod weathers are also reported as <plugin>:<id>", count));
+		}
+
+		// "<plugin>:<6 hex digits>", the form ID without its load index: the
+		// same for every load order. Empty when the plugin is not known.
+		std::string plugin_id(uint32_t form_id)
+		{
+			const std::string& plugin = s_plugin[form_id >> 24];
+			if (plugin.empty()) return {};
+			return std::format("{}:{:06X}", plugin, form_id & 0x00FFFFFFu);
+		}
+
+		// Most specific first: the runtime form ID (a binding made in the dev
+		// menu), the plugin-relative ID (a shipped preset for a DLC or mod
+		// weather, whatever its load index), the class.
 		std::string ids(const WeatherRecord& w, int cls)
 		{
-			return std::format("{:08X}, {}", w.form_id, class_id(cls));
+			const std::string rel = plugin_id(w.form_id);
+			if (rel.empty()) return std::format("{:08X}, {}", w.form_id, class_id(cls));
+			return std::format("{:08X}, {}, {}", w.form_id, rel, class_id(cls));
 		}
 
 		std::string describe(const WeatherRecord& w, int cls)
 		{
 			const std::string& preset = shared::common::config::get().weather.preset[cls];
-			return std::format("{:08X} {} (flags 0x{:02X} wind {} thunder {} fog {:.0f}) -> preset {}",
-				w.form_id, WEATHER_CLASS_NAMES[cls], w.classification, w.wind, w.thunder_freq, fog_far(w),
-				preset.empty() ? std::string("(unbound)") : preset);
+			const std::string rel = plugin_id(w.form_id);
+			return std::format("{:08X}{} {} (flags 0x{:02X} wind {} thunder {} fog {:.0f}) -> class preset {}",
+				w.form_id, rel.empty() ? std::string() : " (" + rel + ")", WEATHER_CLASS_NAMES[cls], w.classification,
+				w.wind, w.thunder_freq, fog_far(w), preset.empty() ? std::string("(unbound)") : preset);
 		}
 
 		// One rtx.weather.* option, sent only when its value changes.
@@ -308,6 +359,7 @@ namespace comp::game::weather
 			return;
 		}
 
+		read_plugins(s_frame);
 		const int cur_class = classify(st.current);
 		const std::string cur_ids = ids(st.current, cur_class);
 		int out_class = -1;
