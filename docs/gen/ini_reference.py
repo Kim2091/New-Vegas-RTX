@@ -53,12 +53,15 @@ class IniFormatError(ValueError):
 
 def parse(path):
     """Return (intro_lines, sections). A section is a dict with name, intro
-    (comment lines) and items: ("key", name, value, lines) or ("note", lines)."""
+    (comment lines) and items: ("key", name, value, lines, follows_key) or
+    ("note", lines). follows_key: the key's line comes right after another
+    key's, with no comment or blank line between."""
     intro = []
     sections = []
     pending = []
     banner = None  # list while inside a banner, else None
     banner_text = []
+    prev_key = False  # the previous line was a key
 
     def flush_note():
         if not pending:
@@ -76,6 +79,7 @@ def parse(path):
 
     for lineno, raw in enumerate(lines, 1):
         line = raw.strip()
+        was_key, prev_key = prev_key, False
         if BANNER_RE.match(line):
             if banner is None:
                 flush_note()
@@ -115,8 +119,10 @@ def parse(path):
         if m:
             if not sections:
                 raise IniFormatError(f"{path}:{lineno}: key before the first [section]")
-            sections[-1]["items"].append(("key", m.group(1), m.group(2), list(pending)))
+            follows = was_key
+            sections[-1]["items"].append(("key", m.group(1), m.group(2), list(pending), follows))
             pending.clear()
+            prev_key = True
             continue
         raise IniFormatError(f"{path}:{lineno}: unrecognised line: {raw!r}")
 
@@ -204,11 +210,18 @@ def render_file(rel_path, title, prefix, location):
         out += ["", f"### \\[{name}\\] {{#{sid}}}"]
         if sec["intro"]:
             out += ["", comment_to_md(sec["intro"])]
-        for item in sec["items"]:
+        items = sec["items"]
+        for i, item in enumerate(items):
             if item[0] == "note":
                 out += ["", comment_to_md(item[1])]
                 continue
-            _, key, value, lines = item
+            _, key, value, lines, _ = item
+            nxt = items[i + 1] if i + 1 < len(items) else None
+            if lines and nxt and nxt[0] == "key" and nxt[4]:
+                # A comment above a run of keys describes the group: print it
+                # above them, not as the first key's own description.
+                out += ["", comment_to_md(lines)]
+                lines = []
             kid = f"{sid}-{slug(key)}"
             n = 2
             while kid in used:
@@ -216,7 +229,7 @@ def render_file(rel_path, title, prefix, location):
                 n += 1
             used.add(kid)
             out += ["", f'<a id="{kid}"></a>`{key}` = {code(value)}']
-            if lines:  # keys under a shared comment get none of their own
+            if lines:  # a key in a group, or without a comment, gets none
                 desc = comment_to_md(lines)
                 out.append(":   " + desc.replace("\n", "\n    ").replace("\n    \n", "\n\n"))
     return "\n".join(out)
