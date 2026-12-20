@@ -1,0 +1,115 @@
+# Website and wiki for New Vegas RTX, built from docs/ with MkDocs + Material.
+# Preview: pip install -r docs/requirements.txt && mkdocs serve
+# How the docs are organised: docs/contributing-docs.md
+site_name: New Vegas RTX
+site_description: Path tracing for Fallout New Vegas with RTX Remix
+# TODO(user): confirm the URL once GitHub Pages is enabled.
+site_url: https://kim2091.github.io/New-Vegas-RTX/
+repo_url: https://github.com/Kim2091/New-Vegas-RTX
+repo_name: Kim2091/New-Vegas-RTX
+# Docs pull requests go to dev.
+edit_uri: edit/dev/docs/
+copyright: New Vegas RTX is released under the MIT licence.
+
+docs_dir: docs
+exclude_docs: |
+  PARKED.md
+  gen/
+  requirements.txt
+
+hooks:
+  - docs/gen/hooks.py
+
+# With --strict, every warning fails the build: broken links, missing
+# anchors, and pages missing from the nav.
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: amber
+      accent: deep orange
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: amber
+      accent: deep orange
+      toggle:
+        icon: material/brightness-4
+        name: Switch to system preference
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  # The docs nest lists with 2 spaces, as GitHub renders them.
+  - mdx_truly_sane_lists:
+      nested_indent: 2
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Requirements: getting-started/requirements.md
+      - Install: getting-started/install.md
+      - Update: getting-started/update.md
+      - Uninstall: getting-started/uninstall.md
+  - Settings:
+      - settings/index.md
+      - Settings reference: settings/reference.md
+  - Features:
+      - How it works: features/how-it-works.md
+      - Path-traced scopes: features/scopes.md
+      - Scope vision modes: scope-vision-modes.md
+  - Troubleshooting & FAQ:
+      - troubleshooting/index.md
+      - Logs and bug reports: troubleshooting/logs.md
+      - Incompatible mods: INCOMPATIBLE_MODS.md
+  - For mod authors:
+      - Custom scope profiles: custom-scope-profiles.md
+      - Scope presets: scope-presets-for-mod-authors.md
+      - Packaging Remix mods: packaging-remix-mods.md
+  - For developers:
+      - Building from source: developers/building.md
+      - Contributing: developers/contributing.md
+      - Writing the docs: contributing-docs.md
+      - Hook compatibility: hook-compat.md
+      - Draw classification: engine-classification.md
+      - Traced draws and the Remix API: fnv-api-only.md
+      - Reading the perf profile: perf-profile.md
+  - Changelog: changelog.md
+  - About: about.md
