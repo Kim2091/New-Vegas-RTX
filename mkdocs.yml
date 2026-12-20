@@ -109,6 +109,7 @@ nav:
       - How it works: features/how-it-works.md
       - Path-traced scopes: features/scopes.md
       - Scope vision modes: scope-vision-modes.md
+      - Screen effects: screen-effects.md
   - Troubleshooting & FAQ:
       - troubleshooting/index.md
       - Logs and bug reports: troubleshooting/logs.md
@@ -117,6 +118,8 @@ nav:
       - Custom scope profiles: custom-scope-profiles.md
       - Scope presets: scope-presets-for-mod-authors.md
       - Packaging Remix mods: packaging-remix-mods.md
+      - Light and emissive tuning: light-tuning.md
+      - Weather presets: weather-presets.md
   - For developers:
       - Building from source: developers/building.md
       - Contributing: developers/contributing.md
