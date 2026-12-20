@@ -6,23 +6,16 @@ wrapper compares the plugin's build with its own, and it needs the bridge
 client and server from the same build. Always update all of them together.
 
 1. Close the game.
-2. If you changed settings, note them or keep a copy of your
-   `remix-comp.ini`. Settings changed in the Remix menu's **Host Settings**
-   tab are saved in that file.
-3. Install the new release the same way as the first time (see
-   [Install](install.md)), replacing every file: the Remix runtime and bridge
-   (with Remix's `d3d9.dll` renamed to `d3d9_remix.dll` again), `d3d9.dll`,
-   `NewVegasRTX-Reporter.exe`, `remix-comp.ini`, the files in
-   `Data\NVSE\Plugins\`, and the `Data\Config\NewVegasRTX\Scopes\` folder.
-4. Set your changed settings again, in game or in the new `remix-comp.ini`.
-   The [settings reference](../settings/reference.md) lists every option
-   with its current default.
+2. If you changed settings, note which ones. Settings changed in the Remix
+   menu's **Host Settings** tab are saved in `remix-comp.ini`.
+3. Install the new release over the old one, replacing every file,
+   `remix-comp.ini` included. With Vortex or Mod Organizer 2, install the new
+   version and let it replace the old one. For a manual install, follow
+   [Install](install.md) again.
+4. Start the game and set your changes again in the Remix menu (**Alt+X**,
+   **Host Settings** tab).
 
-With a mod manager, install the new release over the old one, or remove
-the old one first.
-
-!!! note "TODO(user): confirm"
-    Confirm whether players should keep their old `remix-comp.ini` when
-    updating or always take the new one, and whether the release package
-    already contains the renamed `d3d9_remix.dll`. Adjust steps 2 to 4 to
-    match.
+Take the new `remix-comp.ini` rather than keeping or merging your old one: new
+releases change defaults and add options, and an old file would keep the old
+values. The [settings reference](../settings/reference.md) lists every option
+with its current default.
