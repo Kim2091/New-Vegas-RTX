@@ -5,7 +5,6 @@
 
 **Website and wiki: <https://kim2091.github.io/New-Vegas-RTX/>**: install
 guide, settings reference, troubleshooting, and guides for mod authors.
-<!-- TODO(user): confirm the URL once GitHub Pages is enabled. -->
 
 New Vegas RTX makes Fallout: New Vegas render through
 [RTX Remix](https://github.com/NVIDIAGameWorks/rtx-remix), NVIDIA's path

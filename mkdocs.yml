@@ -3,7 +3,6 @@
 # How the docs are organised: docs/contributing-docs.md
 site_name: New Vegas RTX
 site_description: Path tracing for Fallout New Vegas with RTX Remix
-# TODO(user): confirm the URL once GitHub Pages is enabled.
 site_url: https://kim2091.github.io/New-Vegas-RTX/
 repo_url: https://github.com/Kim2091/New-Vegas-RTX
 repo_name: Kim2091/New-Vegas-RTX
