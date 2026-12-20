@@ -65,6 +65,18 @@ theme:
         icon: material/brightness-4
         name: Switch to system preference
 
+extra:
+  social:
+    - icon: fontawesome/brands/discord
+      link: https://discord.gg/X6HHRGFCex
+      name: Discord
+    - icon: material/download
+      link: https://www.nexusmods.com/newvegas/mods/100093
+      name: Nexus Mods
+    - icon: fontawesome/brands/github
+      link: https://github.com/Kim2091/New-Vegas-RTX
+      name: GitHub
+
 markdown_extensions:
   - admonition
   - attr_list
