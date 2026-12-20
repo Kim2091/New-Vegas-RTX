@@ -13,6 +13,11 @@ need to get everything perfect: we'll help in review.
    screenshot.
 3. **One topic per pull request.** A fix and an unrelated cleanup go in separate
    pull requests.
+4. **Docs.** Update the docs that describe the change in the same pull
+   request: `README.md`, the pages in `docs/` (they are the
+   [website](https://kim2091.github.io/New-Vegas-RTX/)), and the comments in
+   the ini files, which generate the settings reference. See
+   `docs/contributing-docs.md`.
 
 ## What helps
 
