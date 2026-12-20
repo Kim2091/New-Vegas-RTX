@@ -12,8 +12,10 @@ edit_uri: edit/dev/docs/
 copyright: New Vegas RTX is released under the MIT licence.
 
 docs_dir: docs
+# MAINTAINING.md: when the site goes live (1.4.0) and what to do then.
 exclude_docs: |
   PARKED.md
+  MAINTAINING.md
   gen/
   requirements.txt
 
