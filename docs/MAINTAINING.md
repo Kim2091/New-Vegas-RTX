@@ -23,5 +23,3 @@ At publish time:
 
 - Screenshots for the home page: see the `TODO(user)` comment in
   `docs/index.md`.
-- Recheck the uninstall list (`docs/getting-started/uninstall.md`) against
-  the 1.4.0 package; it was made from the 1.3.0 zip.

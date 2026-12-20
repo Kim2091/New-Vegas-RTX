@@ -21,6 +21,7 @@ Delete these from the game folder (next to `FalloutNV.exe`):
 | `d3d9.dll` | The New Vegas RTX wrapper |
 | `d3d9_remix.dll` | The RTX Remix bridge |
 | `.trex\` | The RTX Remix runtime (the whole folder) |
+| `remix-shaders\` | The screen effects (the whole folder) |
 | `rtx.conf` | RTX Remix settings for New Vegas |
 | `dxvk.conf` | Runtime settings |
 | `remix-comp.ini` | The wrapper's settings |
@@ -34,7 +35,7 @@ And from the game's `Data` folder:
 |---|---|
 | `Data\NVSE\Plugins\fnv_remix_nvse.dll` | The engine monitor (xNVSE plugin) |
 | `Data\NVSE\Plugins\fnv_remix_nvse.ini` | Its settings |
-| `Data\Config\NewVegasRTX\` | Scope lens files, if your release has them |
+| `Data\Config\NewVegasRTX\` | Scope, light and glow settings |
 
 Folders you made yourself inside `rtx-remix\`, such as Remix mods
 (`rtx-remix\mods\`) or captures (`rtx-remix\captures\`), are yours: keep or
