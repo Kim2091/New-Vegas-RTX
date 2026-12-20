@@ -1,4 +1,6 @@
 #include "std_include.hpp"
+#include <future>
+#include <memory>
 #include "api_submit.hpp"
 #include "api_mesh.hpp"
 
@@ -235,14 +237,22 @@ namespace comp::game::api_submit
 			}
 		}
 
-		uint64_t water_normal_texture(const char*& reject)
+		// The map (a 1024^2 FFT and BC5 encode) is generated on a worker thread.
+		// Until it is ready the water keeps its fallback draw and is tried
+		// again; only the upload runs on the game thread.
+		struct RippleMap
 		{
-			const auto& cfg = shared::common::config::get().remix_api;
-			int res = 64;
-			while (res * 2 <= (std::min)(cfg.water_normal_res, kMaxNormalRes)) res *= 2;
-			if (g_normal_tex && g_normal_res == res && g_normal_strength == cfg.water_normal_strength)
-				return g_normal_tex;
+			int res = 0;
+			float strength = 0.0f;
+			std::vector<uint8_t> data;
+			uint32_t mips = 0;
+			double ms = 0.0;
+		};
+		std::future<std::shared_ptr<RippleMap>> g_ripple;
+		const char* const kRippleNotReady = "ripple normal map still being generated";
 
+		std::shared_ptr<RippleMap> generate_ripple_map(const int res, const float strength)
+		{
 			const auto t0 = std::chrono::steady_clock::now();
 			const int n = res;
 			const size_t un = static_cast<size_t>(n);
@@ -294,7 +304,7 @@ namespace comp::game::api_submit
 			}
 			spec = {};
 			const float rms = static_cast<float>(std::sqrt(sum / static_cast<double>(un * un)));
-			const float scale = rms > 0.0f ? kRmsSlope * cfg.water_normal_strength / rms : 0.0f;
+			const float scale = rms > 0.0f ? kRmsSlope * strength / rms : 0.0f;
 			for (size_t i = 0; i < un * un; i++) { sx[i] *= scale; sy[i] *= scale; }
 
 			std::vector<uint8_t> data;
@@ -324,18 +334,51 @@ namespace comp::game::api_submit
 				w = h;
 			}
 
-			const uint64_t hash = textures::acquire_generated(static_cast<uint32_t>(res), static_cast<uint32_t>(res), mips,
-				data.data(), data.size(), REMIXAPI_FORMAT_BC5_UNORM, reject);
+			auto out = std::make_shared<RippleMap>();
+			out->res = res;
+			out->strength = strength;
+			out->data = std::move(data);
+			out->mips = mips;
+			out->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+			return out;
+		}
+
+		uint64_t water_normal_texture(const char*& reject)
+		{
+			const auto& cfg = shared::common::config::get().remix_api;
+			int res = 64;
+			while (res * 2 <= (std::min)(cfg.water_normal_res, kMaxNormalRes)) res *= 2;
+			if (g_normal_tex && g_normal_res == res && g_normal_strength == cfg.water_normal_strength)
+				return g_normal_tex;
+
+			const float strength = cfg.water_normal_strength;
+			if (!g_ripple.valid())
+				g_ripple = std::async(std::launch::async, generate_ripple_map, res, strength);
+			if (g_ripple.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+			{
+				reject = kRippleNotReady;
+				return 0;
+			}
+			const std::shared_ptr<RippleMap> map = g_ripple.get();   // leaves g_ripple invalid
+			if (!map || map->res != res || map->strength != strength)
+			{
+				// The INI changed while it was generated: make the current one.
+				g_ripple = std::async(std::launch::async, generate_ripple_map, res, strength);
+				reject = kRippleNotReady;
+				return 0;
+			}
+
+			const uint64_t hash = textures::acquire_generated(static_cast<uint32_t>(res), static_cast<uint32_t>(res), map->mips,
+				map->data.data(), map->data.size(), REMIXAPI_FORMAT_BC5_UNORM, reject);
 			if (!hash) return 0;
 			// Held for the process lifetime (one texture); a changed INI value
 			// adds a second one.
 			g_normal_tex = hash;
 			g_normal_res = res;
-			g_normal_strength = cfg.water_normal_strength;
-			const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+			g_normal_strength = strength;
 			shared::common::log("RemixApi", std::format(
-				"water: ripple normal map {}x{} BC5, {} mips, {:.2f} MB, generated in {:.0f} ms",
-				res, res, mips, static_cast<double>(data.size()) / (1024.0 * 1024.0), ms),
+				"water: ripple normal map {}x{} BC5, {} mips, {:.2f} MB, generated on a worker in {:.0f} ms",
+				res, res, map->mips, static_cast<double>(map->data.size()) / (1024.0 * 1024.0), map->ms),
 				shared::common::LOG_TYPE::LOG_TYPE_DEFAULT, false);
 			return hash;
 		}
@@ -800,6 +843,13 @@ namespace comp::game::api_submit
 		};
 
 		const uint64_t normal_tex = water_normal_texture(reject);
+		if (!normal_tex && reject == kRippleNotReady)
+		{
+			// Not a failure: drawn the fallback way for a few frames meanwhile.
+			g_retry_at[key] = frame() + 10;
+			st.fallbacks++;
+			return true;
+		}
 		if (!normal_tex) return fail(reject);
 
 		remixapi_MaterialHandle material = acquire_material(look, mat_key, normal_tex);

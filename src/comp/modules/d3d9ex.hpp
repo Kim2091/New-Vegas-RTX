@@ -184,7 +184,7 @@ namespace comp
 			// Swap chain 0's display mode. Through the bridge every
 			// GetDisplayMode is a blocking round trip, and callers ask
 			// every frame during loads. Cleared by Reset/ResetEx and by
-			// note_display_change; refreshed at least once a second.
+			// note_display_change (no time limit: see GetDisplayMode).
 			SRWLOCK        m_mode_lock = SRWLOCK_INIT;
 			D3DDISPLAYMODE m_mode = {};
 			ULONGLONG      m_mode_tick = 0;

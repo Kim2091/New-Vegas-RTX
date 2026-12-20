@@ -165,10 +165,15 @@ namespace comp
 		if (iSwapChain != 0 || !pMode) return m_pIDirect3DDevice9->GetDisplayMode(iSwapChain, pMode);
 		note_mode_caller(reinterpret_cast<uintptr_t>(_ReturnAddress()));
 
+		// No time limit: a refresh is a blocking round trip that waits behind
+		// everything queued for the renderer, and D3DX asks once per texture it
+		// creates, so the old once-a-second refresh landed inside cell loads. Reset,
+		// ResetEx and WM_DISPLAYCHANGE are what change swap chain 0's mode, and
+		// they clear the cache.
 		const ULONGLONG now = GetTickCount64();
 		const uint32_t epoch = g_display_epoch.load(std::memory_order_relaxed);
 		AcquireSRWLockShared(&m_mode_lock);
-		const bool hit = m_mode_valid && m_mode_epoch == epoch && now - m_mode_tick < 1000;
+		const bool hit = m_mode_valid && m_mode_epoch == epoch;
 		if (hit) *pMode = m_mode;
 		ReleaseSRWLockShared(&m_mode_lock);
 		if (hit) return D3D_OK;

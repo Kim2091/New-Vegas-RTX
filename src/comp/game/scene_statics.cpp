@@ -1,4 +1,8 @@
 #include "std_include.hpp"
+#pragma warning(push, 0)
+#define XXH_INLINE_ALL
+#include "xxhash.h"
+#pragma warning(pop)
 #include "scene_statics.hpp"
 #include "scene_graph.hpp"
 #include "api_mesh.hpp"
@@ -1421,22 +1425,43 @@ namespace comp::game::scene_statics
 		// the vertex window and the index range build_mesh_data reads. A mesh
 		// is keyed and verified by it, so a write lock that refills the same
 		// bytes changes nothing.
+		//
+		// Hashed in place under READONLY locks (the bridge client answers them
+		// from its CPU copy) with XXH3, not copied out and run through Hash64:
+		// Hash64's 64-bit multiply per 8 bytes is a helper call in this 32-bit
+		// build, and this runs on the game thread for every candidate mesh.
+		// The value only keys meshes within the session.
 		bool window_content(const DrawRec& dr, uint64_t& out)
 		{
 			const DrawDesc& d = dr.d;
 			const INT first = d.base + static_cast<INT>(d.min_vtx);
-			if (first < 0 || !d.num_vtx || !dr.stride) return false;
-			static std::vector<uint8_t> vbytes;
-			static std::vector<uint32_t> stream;
-			const char* reject = nullptr;
-			if (!copy_vertex_bytes(dr.vb, static_cast<UINT>(first) * dr.stride, d.num_vtx * dr.stride, vbytes, reject))
-				return false;
+			if (first < 0 || !d.num_vtx || !dr.stride || !dr.vb) return false;
 			const UINT count = d.type == D3DPT_TRIANGLELIST ? d.prim_count * 3 : d.prim_count ? d.prim_count + 2 : 0;
-			if (!count || !copy_index_bytes(dr.ib, d.start_index, count, stream, reject)) return false;
-			Hash64 h;
-			h.add(vbytes.data(), vbytes.size());
-			h.add(stream.data(), stream.size() * sizeof(uint32_t));
-			out = h.get();
+			if (!count || !dr.ib) return false;
+
+			D3DVERTEXBUFFER_DESC vd = {};
+			if (FAILED(dr.vb->GetDesc(&vd)) || (vd.Usage & D3DUSAGE_DYNAMIC)) return false;
+			const UINT voff = static_cast<UINT>(first) * dr.stride, vbytes = d.num_vtx * dr.stride;
+			if (static_cast<uint64_t>(voff) + vbytes > vd.Size) return false;
+			D3DINDEXBUFFER_DESC id = {};
+			if (FAILED(dr.ib->GetDesc(&id)) || (id.Usage & D3DUSAGE_DYNAMIC)) return false;
+			const UINT isz = (id.Format == D3DFMT_INDEX32) ? 4u : 2u;
+			if ((static_cast<uint64_t>(d.start_index) + count) * isz > id.Size) return false;
+
+			XXH3_state_t st;
+			XXH3_64bits_reset(&st);
+			void* p = nullptr;
+			if (FAILED(dr.vb->Lock(voff, vbytes, &p, D3DLOCK_READONLY)) || !p) return false;
+			XXH3_64bits_update(&st, p, vbytes);
+			dr.vb->Unlock();
+			p = nullptr;
+			if (FAILED(dr.ib->Lock(d.start_index * isz, count * isz, &p, D3DLOCK_READONLY)) || !p) return false;
+			XXH3_64bits_update(&st, p, static_cast<size_t>(count) * isz);
+			dr.ib->Unlock();
+			const uint64_t tail = static_cast<uint64_t>(isz) << 56 | vbytes;
+			XXH3_64bits_update(&st, &tail, sizeof(tail));
+			out = XXH3_64bits_digest(&st);
+			if (!out) out = 1;
 			return true;
 		}
 
@@ -1699,10 +1724,12 @@ namespace comp::game::scene_statics
 					refuse(r, Reason::Build);
 					return Outcome::Declined;
 				}
-				Hash64 ch;
-				ch.add(verts.data(), verts.size() * sizeof(remixapi_HardcodedVertex));
-				ch.add(indices.data(), indices.size() * sizeof(uint32_t));
-				content = ch.get();
+				XXH3_state_t ch;
+				XXH3_64bits_reset(&ch);
+				XXH3_64bits_update(&ch, verts.data(), verts.size() * sizeof(remixapi_HardcodedVertex));
+				XXH3_64bits_update(&ch, indices.data(), indices.size() * sizeof(uint32_t));
+				content = XXH3_64bits_digest(&ch);
+				if (!content) content = 1;
 			}
 			else if (!window_content(r.draw, content))
 			{
