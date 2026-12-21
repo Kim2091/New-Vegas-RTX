@@ -39,6 +39,30 @@ With NVTF, set `bUseDefaultPoolForTextures = 1` under `[DirectX]` and
 It needs the Remix runtime and bridge from the New Vegas RTX release;
 `remix-comp.log` says why the tab stayed empty.
 
+## Aiming a scope shows a black circle
+
+A black circle with the reticle dots in the middle of the screen, while the
+rest of the world looks normal, comes from **Viewmodel Shake Fix**
+(`ViewmodelShakeFix.dll`). Turn it off. See the
+[incompatible mods](../INCOMPATIBLE_MODS.md) list.
+
+## Every weapon keeps the game's own scope
+
+When no scoped weapon gets the path-traced scope, open
+`rtx-remix\logs\remix-comp.log` (MO2: in overwrite) and search for
+`[Scopes]`:
+
+- `hooks skipped ([Scopes] PathTraced=0)`: path-traced scopes are off in
+  `remix-comp.ini`. Set `PathTraced=1` under `[Scopes]` (or turn on
+  "Path-traced scopes" in Host Settings) and restart the game. Turning it off
+  in Host Settings saves the setting, so it stays off at the next start.
+- `hooks skipped (the code is patched by another module)`: another mod
+  changes the aiming or zoom code. The lines just above name the DLL.
+- `this Remix runtime does not draw lenses`: the Remix runtime is not the one
+  from the New Vegas RTX release. Install the release's `.trex` folder again.
+- No `[Scopes]` line about lenses at all: check that `FallbackCamera=1` under
+  `[RemixApi]`; the scope needs it.
+
 ## A modded weapon keeps the game's own scope
 
 See [Custom scope profiles](../custom-scope-profiles.md), which explains

@@ -2047,6 +2047,24 @@ namespace comp::game::scopes
 		FirstPersonPose g_fp;
 		uint32_t g_fp_logged_form = 0;
 
+		// The camera the last lens expected the first-person pass to render
+		// from (the alignment point, a sighting node the engine set, or the
+		// main camera) and the main camera then, both in world space.
+		struct FirstPersonExpect
+		{
+			V3 cam = {};
+			V3 main = {};
+			UINT frame = 0xFFFFFFFFu;
+		};
+		FirstPersonExpect g_fp_expect;
+
+		// The first-person pass's camera farther than this (game units) from
+		// both the expected camera and the main camera: the first-person scene
+		// is drawn in a frame of its own. In the engine's own pass it is one of
+		// the two; the alignment point is a few units from the main camera.
+		constexpr double kForeignFrameGap = 32.0;
+		bool g_fp_foreign_logged = false;
+
 		// The camera-to-world rotation of a D3D VIEW (row vectors: view =
 		// world * V), as a column-vector matrix: C[i][j] = V[i][j].
 		double cam_axis(const float* view, int i, int j)
@@ -2086,7 +2104,31 @@ namespace comp::game::scopes
 			if (!main_camera_pose(mcam) || !unit(axis_local)) return;
 			const V3 fp = { p[9] - w[12], p[10] - w[13], p[11] - w[14] };
 			const V3 o = sub(v3(node.pos), fp);
-			const V3 e = sub(to_world(node, sub(v3(l.eyepiece), mul(axis_local, l.eye_relief))), v3(mcam.pos));
+			const V3 eye_at = to_world(node, sub(v3(l.eyepiece), mul(axis_local, l.eye_relief)));
+			// Another module can draw the first-person scene in a frame of its
+			// own: Viewmodel Shake Fix (ViewmodelShakeFix.dll) is suspected of
+			// moving the view model and its camera near the world origin for the
+			// pass, against floating-point jitter far from it (help issue 157).
+			// The geometry, the node and the pass's camera then share that frame,
+			// so `o` and the rotation hold, but the main camera node is still in
+			// world space: the eye point taken from it lands near the origin, the
+			// alignment point with it, and the scope shows a black disc. In that
+			// case the eye point is taken from the pass's own camera and set off
+			// by where the lens expected that camera against the main camera.
+			const bool expected = g_fp_expect.frame == now || g_fp_expect.frame == now - 1;
+			const double gap_main = len(sub(fp, v3(mcam.pos)));
+			const double gap_expected = expected ? len(sub(fp, g_fp_expect.cam)) : gap_main;
+			const bool foreign = expected && (std::min)(gap_main, gap_expected) > kForeignFrameGap;
+			const V3 e = foreign ? add(sub(eye_at, fp), sub(g_fp_expect.cam, g_fp_expect.main))
+				: sub(eye_at, v3(mcam.pos));
+			if (foreign && !g_fp_foreign_logged)
+			{
+				g_fp_foreign_logged = true;
+				log(std::format("the first-person scene is drawn {:.0f} units from the camera: another mod draws it in a "
+					"frame of its own (Viewmodel Shake Fix does, for one); the lens takes the eye point from that frame's "
+					"camera. If the scope still shows a black disc, turn that mod off", gap_main),
+					shared::common::LOG_TYPE::LOG_TYPE_WARN);
+			}
 			// Camera axes: C^T * o, C^T * e, C^T * R.
 			for (int j = 0; j < 3; j++)
 			{
@@ -2105,7 +2147,7 @@ namespace comp::game::scopes
 			// or the last: whether the first-person pass rendered from it (the
 			// engine used it), for the log.
 			const bool sight_set = g_sight_frame == now || g_sight_frame == now - 1;
-			if (h.form_id != g_fp_logged_form && cfg().align_aim && h.aiming && sight_set)
+			if (h.form_id != g_fp_logged_form && cfg().align_aim && h.aiming && sight_set && !foreign)
 			{
 				g_fp_logged_form = h.form_id;
 				float at[3];
@@ -3051,7 +3093,12 @@ namespace comp::game::scopes
 			{
 				Pose mref = {};
 				if (measured ? (mref = main_now, true) : main_camera_pose(mref))
+				{
 					g_motion.main_offset = sub(v3(mref.pos), fp_cam);
+					g_fp_expect.cam = fp_cam;
+					g_fp_expect.main = v3(mref.pos);
+					g_fp_expect.frame = api::frame();
+				}
 			}
 
 			// The lens in the render frame of the first-person draws: s * (point -

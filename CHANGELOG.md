@@ -2,6 +2,11 @@
 
 Newest release first. Each entry says what changed and why, and names its commits.
 
+## Unreleased
+
+### Fixes
+- Path-traced scopes with **Viewmodel Shake Fix** installed: aiming could show a black circle with the reticle dots instead of the scope (help issue 157). That mod is suspected of drawing the first-person weapon and its camera in a place of its own, which the scope code measured against the main camera in the world. The scope code now notices when the first-person camera is far from where it should be and takes the eye point from that camera instead. Not yet checked in game; if the black circle stays, turn Viewmodel Shake Fix off. The in-game notice now names `ViewmodelShakeFix.dll` when it is loaded, and the troubleshooting page says what to look for in the log when every weapon keeps the game's own scope.
+
 ## 1.4.0 (2026-12-16)
 
 ### Screen effects from the game (short effects on by default)

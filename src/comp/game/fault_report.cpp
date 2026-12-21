@@ -71,6 +71,10 @@ namespace comp::game::fault_report
 			{ "BetterFlashlightNVSE.dll", nullptr, "Better Flashlight NVSE" },
 			// Stack overflow at startup in xNVSE's expression parser.
 			{ "improved_console.dll", nullptr, "Improved Console" },
+			// Path-traced scopes showed a black disc with it (help issue 157);
+			// the file name is from a player's load order (plugin name
+			// "Viewmodel Shake Fix", version 121).
+			{ "ViewmodelShakeFix.dll", nullptr, "Viewmodel Shake Fix (path-traced scopes can show a black disc)" },
 			{ nullptr, "ReShade", "ReShade" },
 		};
 

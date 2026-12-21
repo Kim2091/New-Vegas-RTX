@@ -26,6 +26,7 @@ Remove these completely. Remix handles lighting, shadows, reflections, and tonem
 ## Scopes and Cameras
 
 - **B42 Optics** and other picture-in-picture (render-to-texture) scope mods. Vanilla scopes work normally in New Vegas RTX, and a dedicated replacement mod is currently in development.
+- **Viewmodel Shake Fix** (`ViewmodelShakeFix.dll`): With it, aiming a scoped weapon can show a black circle with the reticle dots in the middle of the screen instead of the path-traced scope. Players fixed it by turning this mod off. Since the next update the mod tries to work around it; if you still see the black circle, turn Viewmodel Shake Fix off. The in-game notice names it when it is loaded.
 
 ## Other Conflicting NVSE Plugins
 
@@ -64,6 +65,7 @@ The wrapper checks for known conflicting DLLs in `src/comp/game/fault_report.cpp
 - `DepthResolve.dll`
 - `BetterFlashlightNVSE.dll`
 - `improved_console.dll`
+- `ViewmodelShakeFix.dll`
 - Any DLL whose version resource `ProductName` is `ReShade`
 
 It also reports code sites patched by other modules. Each conflict is designed to fail gracefully where possible (a feature turns off instead of hanging or producing a black frame).
@@ -77,6 +79,7 @@ It also reports code sites patched by other modules. Each conflict is designed t
 | Shader Loader, ENB, ReShade, shader replacers | Replaced shaders hide draw metadata the wrapper reads from the engine to classify and route geometry. | Not supported |
 | NVR / TESReloaded, NewVegasRTXHelper | Patch overlapping render paths; NVR also resolves depth through NvAPI. | Crash at startup in 1.0.3 and earlier |
 | Depth Resolve (`DepthResolve.dll`), Better Flashlight (`BetterFlashlightNVSE.dll`) | Check for `RESZ` at renderer init, fall back to NvAPI INTZ registration, and trigger an `NVCS` texture the Remix bridge refuses. | Effects missing; startup crash in 1.0.3 and earlier |
+| Viewmodel Shake Fix (`ViewmodelShakeFix.dll`) | Suspected, not yet confirmed in game: draws the first-person weapon and its camera in a frame of its own (near the world origin, against jitter far from it). The scope code measured the weapon in that frame against the main camera in world space, so the eye point and the aim alignment landed near the origin. The scope code now notices a first-person camera far from both the main camera and the one it expected and measures the eye point from the first-person camera instead (`[Scopes]` warning "the first-person scene is drawn N units from the camera"). | Black disc with the reticle dots when aiming a scoped weapon (help issue 157) |
 | Improved Console (`improved_console.dll`) | Recurses through Improved Console and xNVSE's `ExpressionParser::ParseLambda` -> `FormatString` until stack exhaustion. | Startup crash (`EXCEPTION_STACK_OVERFLOW` in `nvse_1_4.dll`) |
 | B42 Optics / PiP scopes | Uses JIP LN NVSE `ProjectExtraCamera` to render a second rasterized camera to a render-target texture, which Remix cannot bind as a material (`unlit refused` / `not drawn`). Also removes vanilla scope models and expects HDR on. | Lens refused / empty scope view |
 | Nuclear Sunset (TTW) disabled set | RTR + patches, Riven NVR, NVR shader packs, Cloud Upgrade NVSE, Moonlight NVSE, LOD Flicker Fix NVSE, FlashlightNVSE, Atmospheric Rain Drops, DNW, Supreme Weather, Neutral Weathers, Decent Horizons, Accurate NASA Stars. A 1,762-mod list worked with all of these off and broke with them on (individual causes were not isolated). | Broke the game |
