@@ -170,7 +170,6 @@ namespace comp
 		// creates, so the old once-a-second refresh landed inside cell loads. Reset,
 		// ResetEx and WM_DISPLAYCHANGE are what change swap chain 0's mode, and
 		// they clear the cache.
-		const ULONGLONG now = GetTickCount64();
 		const uint32_t epoch = g_display_epoch.load(std::memory_order_relaxed);
 		AcquireSRWLockShared(&m_mode_lock);
 		const bool hit = m_mode_valid && m_mode_epoch == epoch;
@@ -184,7 +183,6 @@ namespace comp
 		*pMode = mode;
 		AcquireSRWLockExclusive(&m_mode_lock);
 		m_mode = mode;
-		m_mode_tick = now;
 		m_mode_epoch = epoch;
 		m_mode_valid = true;
 		ReleaseSRWLockExclusive(&m_mode_lock);

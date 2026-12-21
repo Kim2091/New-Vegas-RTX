@@ -248,7 +248,10 @@ namespace comp::game::api_submit
 			uint32_t mips = 0;
 			double ms = 0.0;
 		};
-		std::future<std::shared_ptr<RippleMap>> g_ripple;
+		// Never freed: a global std::future from std::async waits for its task in its
+		// destructor, and at DLL unload (game exit during the first generation) that
+		// wait can hang the exit. The process end takes the worker and its state.
+		std::future<std::shared_ptr<RippleMap>>& g_ripple = *new std::future<std::shared_ptr<RippleMap>>();
 		const char* const kRippleNotReady = "ripple normal map still being generated";
 
 		std::shared_ptr<RippleMap> generate_ripple_map(const int res, const float strength)

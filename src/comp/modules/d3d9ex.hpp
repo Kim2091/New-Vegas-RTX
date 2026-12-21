@@ -187,7 +187,6 @@ namespace comp
 			// note_display_change (no time limit: see GetDisplayMode).
 			SRWLOCK        m_mode_lock = SRWLOCK_INIT;
 			D3DDISPLAYMODE m_mode = {};
-			ULONGLONG      m_mode_tick = 0;
 			uint32_t       m_mode_epoch = 0;
 			bool           m_mode_valid = false;
 			void clear_display_mode();
