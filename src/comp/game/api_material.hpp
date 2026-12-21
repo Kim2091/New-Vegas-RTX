@@ -127,6 +127,23 @@ namespace comp::game::api::material
 	constexpr uint8_t kBlendCutoutRef = 128;
 	bool blend_test_as_cutout(Desc& m, IDirect3DBaseTexture9* albedo = nullptr);
 
+	// A decal that only alpha-tests goes out blended ([RemixApi]
+	// DecalTestAsBlend): alpha-over with its test kept on the instance, so
+	// the runtime blends it onto the surface under it as a decal. Remix Plus
+	// dev keeps a decal-category draw without a blend in the primary TLAS as
+	// an alpha-tested surface, and a ray that continues past one of its
+	// cut-out texels starts again behind the decal's plane, past the wall it
+	// lies on: the cut-out texels next to the letters of a graffiti showed
+	// what is behind the wall, in white blocks the size of the opacity
+	// micromap's triangles (help issue 158). The New Vegas fork runtime of
+	// 1.3.0 routed such a draw as a decal itself (opacity = the test, 0 or 1).
+	// Applies to an engine-flagged decal (decal_of's engine rules, `geo`
+	// alive) whose state, after blend_test_as_cutout, is a GREATER /
+	// GREATEREQUAL test without a blend; its texels above the test are now
+	// blended by their alpha instead of drawn solid. Not for a stealth part.
+	// True when it changed `m` (m.blend set).
+	bool decal_test_as_blend(Desc& m, uintptr_t geo);
+
 	// A strand draw (hair, brows, beards, and the alpha-tested blended parts
 	// of an opaque actor such as fur) becomes a cutout at alpha 128, or the
 	// draw's own higher test, without its blend. The runtime traces a blended

@@ -253,6 +253,12 @@ namespace shared::common
 			// Q-35's coils) keeps its blend instead of becoming a cutout at alpha
 			// 128, which cut such glass away completely (material::blend_test_as_cutout).
 			bool translucent_blend_test = true;
+			// [RemixApi] DecalTestAsBlend: an engine-flagged decal that only
+			// alpha-tests goes out blended (alpha-over, its test kept), so the
+			// runtime takes it as a decal instead of a cutout in front of the
+			// wall, whose cut-out texels showed what is behind the wall as
+			// white blocks (help issue 158; material::decal_test_as_blend).
+			bool decal_test_as_blend = true;
 			// Decals get REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_STATIC (DYNAMIC for
 			// the dynamic-decal flag or a moving draw) on every world path
 			// (scene statics, draw capture, unlit; api_material decal_of): the

@@ -2646,6 +2646,7 @@ namespace comp::game::scene_statics
 			}
 			md.blend = is_blend(r.alpha);
 			material::blend_test_as_cutout(md);
+			material::decal_test_as_blend(md, geo);
 			dr.claim |= md.blend ? (md.alpha_func ? kClaimBlendTest : kClaimBlend) : (md.alpha_func ? kClaimTest : 0u);
 			if (material::clamp_from_geometry(geo, md)) dr.clamp_mode = static_cast<uint8_t>(md.clamp_raw);
 			if (EngineDiffuse ed; engine_diffuse(geo, ed))
@@ -3757,6 +3758,7 @@ namespace comp::game::scene_statics
 			}
 			// md.diffuse is set further down; the albedo the PS samples is bound now.
 			material::blend_test_as_cutout(md, ffp.cur_texture(psmap->slot(PsSlotRole::Diffuse)));
+			material::decal_test_as_blend(md, geo);
 			dr.claim = md.blend ? (md.alpha_func ? kClaimBlendTest : kClaimBlend) : (md.alpha_func ? kClaimTest : 0u);
 
 			// Buffers the engine streams into or refills can't be cached

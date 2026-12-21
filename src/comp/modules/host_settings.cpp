@@ -710,6 +710,13 @@ namespace comp::host_settings
 				"Remix blends it onto the surface under it instead of tracing it as a surface of its own. [Decal] "
 				"log lines say which rule tagged what. A change re-classifies every static.",
 				hook_scene_reclassify);
+			add_bool(Sg, "RemixApi", "DecalTestAsBlend", "Alpha-tested decals blend onto their wall", L,
+				&r.decal_test_as_blend, true,
+				"A decal that is only alpha-tested (graffiti, posters with a decal flag) is blended onto the surface "
+				"under it, with its alpha test kept. Off: it is a cutout in front of the wall, and with this "
+				"runtime the cut-out texels next to its edges can show what is behind the wall as white blocks. "
+				"A change re-classifies every static.",
+				hook_scene_reclassify);
 			add_bool(Sg, "RemixApi", "SceneGlowGreyTint", "Scene statics: grey glow tints", L,
 				&r.scene_glow_grey_tint, true,
 				"A glow map with a grey EmittanceColor is taken: black drops the glow, grey scales the emissive "

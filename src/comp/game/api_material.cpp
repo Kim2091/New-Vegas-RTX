@@ -29,6 +29,20 @@ namespace comp::game::api::material
 		return true;
 	}
 
+	bool decal_test_as_blend(Desc& m, uintptr_t geo)
+	{
+		namespace af = alpha_flags;
+		static_assert(af::kCmpGreater == D3DCMP_GREATER && af::kCmpGreaterEqual == D3DCMP_GREATEREQUAL,
+			"alpha_flags D3DCMP values must follow d3d9.h");
+		const bool enabled = shared::common::config::get().remix_api.decal_test_as_blend;
+		// The cheap state check first; the shader property is read only for a candidate.
+		if (m.stealth || !geo || !af::decal_test_as_blend(enabled, m.blend, m.alpha_func, true)) return false;
+		const bool engine_decal = decal_of(geo, nullptr, 0, false).categories != 0;
+		if (!af::decal_test_as_blend(enabled, m.blend, m.alpha_func, engine_decal)) return false;
+		m.blend = true;
+		return true;
+	}
+
 	void strand_cutout(Desc& m)
 	{
 		constexpr uint8_t kStrandCutoutRef = 128;
@@ -736,7 +750,8 @@ namespace comp::game::api::material
 				test ? std::format("{} {}", cmp_name(test_op), test_ref) : std::string("off"));
 		}
 		const char* runtime = blend ? "blended decal (unordered TLAS), opacity = alpha"
-			: test ? "alpha-tested decal (unordered TLAS, decal route for test-only decals), opacity = test 0 / 1"
+			: test ? "alpha-tested cutout, NOT blended as a decal by Remix Plus (the 1.3.0 fork runtime did: opacity = "
+				"test 0 / 1); see [RemixApi] DecalTestAsBlend"
 			: "fully opaque: NOT a decal in the runtime (traced as opaque geometry)";
 		const char* alpha_src = !e ? "texture"
 			: e->textureAlphaOperation == 3 ? "texture x vertex alpha"

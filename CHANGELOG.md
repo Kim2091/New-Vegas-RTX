@@ -2,6 +2,11 @@
 
 Newest release first. Each entry says what changed and why, and names its commits.
 
+## Unreleased
+
+### Fixes
+- Graffiti and other alpha-tested decals no longer get blocky white outlines (help issue 158, a regression in 1.4.0). The Remix Plus runtime treats a decal that is only alpha-tested as a cutout in front of the wall, and a ray passing one of its see-through texels came out behind the wall. Such decals are now blended onto the wall with their alpha test kept, as the old New Vegas runtime did; their painted edges can look a little softer than in the game. Option: `[RemixApi] DecalTestAsBlend` (on by default; off restores the 1.4.0 behaviour).
+
 ## 1.4.0 (2026-12-16)
 
 ### Screen effects from the game (short effects on by default)

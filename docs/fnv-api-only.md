@@ -227,6 +227,18 @@ opacity above 0.001. The API path matches the engine in two ways:
 - **Facing.** A decal the game draws two-sided (cull NONE) gets a reversed
   copy of every triangle (`material::append_reversed`), so one of the two
   faces the camera, as in D3D9. Single-sided decals keep their triangles.
+- **Alpha-tested decals.** A decal with the engine's decal flag that only
+  alpha-tests (the Lonesome Road graffiti: NiAlphaProperty test GREATER 80,
+  no blend) goes out blended, alpha-over with its test kept
+  (`material::decal_test_as_blend`, `[RemixApi] DecalTestAsBlend`, on by
+  default). Remix Plus keeps a decal-category draw without a blend in the
+  primary TLAS as a cutout; a ray that continues past one of its cut-out
+  texels restarts behind the decal's plane, past the wall, so the texels the
+  opacity micromap leaves for the shader to test (next to the letters) showed
+  what is behind the wall: blocky white outlines (help issue 158). The 1.3.0
+  fork runtime routed such a draw as a decal itself. The decal's texels above
+  the test are now blended by their alpha instead of drawn solid, so soft
+  paint edges are a little softer than in the game.
 
 Verify: `[DecalRoute]` lines in `remix-comp.log`, one per decal instance
 ([Logging] Verbose only): path, object, albedo hash, retained / per frame,

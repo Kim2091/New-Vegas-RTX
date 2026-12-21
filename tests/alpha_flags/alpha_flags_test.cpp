@@ -3,6 +3,10 @@
 //   creatures\dog\rex_skullcap.nif "##SkullCap:0"            0x1043 (blend, Zero / SrcColor)
 //   weapons\2handrifle\plasmarifle02.nif "##PLRGlassTube:0"  0x100D (blend, SrcAlpha / One)
 //   creatures\dog\rex.nif "Mouth:0"                          0x12EC (test only, SrcAlpha / InvSrcAlpha unused)
+// and alpha_flags::decal_test_as_blend against the Lonesome Road graffiti
+// (help issue 158), read from LonesomeRoad - Main.bsa:
+//   nvdlc04\clutter\graffiti\nvdlc04utlgraf01.nif: NiAlphaProperty 0x12EC
+//   (test only, GREATER 80), shader flags1 0x8E000101 (decal + dynamic decal)
 // Builds natively (no Windows headers): see build_test.bat.
 #include "../../src/comp/game/alpha_flags.hpp"
 
@@ -21,6 +25,19 @@ namespace
 	static_assert(!af::blend_is(0x100D, ONE, ONE), "an engine One / One light pass is not the coils' blend");
 	static_assert(!af::blend_is(0x12EC, SRCALPHA, INVSRCALPHA), "blend bit off: never the geometry's own blend");
 	static_assert(af::blend_is(0x00ED, SRCALPHA, INVSRCALPHA), "plain alpha blending");
+
+	// The graffiti's test-only decal goes out blended; the same state without
+	// the decal flag, with the option off, already blended, or without a
+	// GREATER / GREATEREQUAL test stays as it is.
+	constexpr uint8_t GREATER = 5, GREATEREQUAL = 7, ALWAYS = 8, LESS = 2;
+	static_assert(af::decal_test_as_blend(true, false, GREATER, true), "graffiti: test-only decal blends");
+	static_assert(af::decal_test_as_blend(true, false, GREATEREQUAL, true), "GREATEREQUAL too");
+	static_assert(!af::decal_test_as_blend(false, false, GREATER, true), "DecalTestAsBlend=0");
+	static_assert(!af::decal_test_as_blend(true, false, GREATER, false), "not a decal: a cutout stays a cutout");
+	static_assert(!af::decal_test_as_blend(true, true, GREATER, true), "already blended (TranslucentBlendTest)");
+	static_assert(!af::decal_test_as_blend(true, false, 0, true), "no test: an opaque decal stays opaque");
+	static_assert(!af::decal_test_as_blend(true, false, ALWAYS, true), "ALWAYS is no test");
+	static_assert(!af::decal_test_as_blend(true, false, LESS, true), "other functions are refused elsewhere");
 	static_assert(!af::blend_is(0x0017, ONE, ONE), "factor 11+ is out of range");   // src 11
 }
 

@@ -824,6 +824,10 @@ namespace comp::game::api_submit
 			md.blend = false;
 			md.alpha_func = md.alpha_ref = 0;
 		}
+		// A world decal that only alpha-tests: blended onto its wall
+		// (material::decal_test_as_blend). Not the view model: its decals are
+		// the named decal layers, blended already.
+		if (!vm) material::decal_test_as_blend(md, engine_geo);
 
 		const uint64_t mkey = material::key(md);
 		auto mit = g_mats.find(mkey);

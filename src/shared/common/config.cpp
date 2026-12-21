@@ -160,6 +160,7 @@ namespace shared::common
 					0x18, 0x19, 0x1A, 0x1D, 0x1F, 0x28, 0x29, 0x2E, 0x2F, 0x31 };
 			r.scene_claim_alpha_blend = std::clamp(get_int("RemixApi", "SceneClaimAlphaBlend", 2), 0, 2);
 			r.translucent_blend_test = get_bool("RemixApi", "TranslucentBlendTest", true);
+			r.decal_test_as_blend = get_bool("RemixApi", "DecalTestAsBlend", true);
 			r.scene_decal_category = get_bool("RemixApi", "SceneDecalCategory", true);
 			r.scene_glow_grey_tint = get_bool("RemixApi", "SceneGlowGreyTint", true);
 			r.scene_land_shape_statics = get_bool("RemixApi", "SceneLandShapeStatics", true);
@@ -343,9 +344,11 @@ namespace shared::common
 			remix_api.retained_keep_culled ? 1 : 0, remix_api.retained_keep_culled_frames,
 			remix_api.retained_keep_culled_cap, remix_api.retained_lod_rule == 1 ? "engine" : "view",
 			remix_api.retained_lod_stale_frames));
-		log("Config", std::format("RemixApi: statics PsAllow={} PsDeny={} StaticsDebugPlainMaterial={} CaptureOwnBlend={}",
+		log("Config", std::format("RemixApi: statics PsAllow={} PsDeny={} StaticsDebugPlainMaterial={} CaptureOwnBlend={} "
+			"DecalTestAsBlend={}",
 			remix_api.statics_ps_allow.size(), remix_api.statics_ps_deny.size(),
-			remix_api.statics_debug_plain_material ? 1 : 0, remix_api.capture_own_blend ? 1 : 0));
+			remix_api.statics_debug_plain_material ? 1 : 0, remix_api.capture_own_blend ? 1 : 0,
+			remix_api.decal_test_as_blend ? 1 : 0));
 		if (!skinning.enabled)
 			log("Config", "[Skinning] Enabled=0: no bone capture -- skinned actors (NPCs, creatures, the first-person "
 				"arms) are NOT drawn (every traced draw goes through the Remix API, which needs the bones)",

@@ -24,4 +24,16 @@ namespace comp::game::alpha_flags
 		const uint32_t s = (af >> 1) & 0xFu, d = (af >> 5) & 0xFu;
 		return blends(af) && s < kCount && d < kCount && kD3dBlend[s] == src && kD3dBlend[d] == dst;
 	}
+
+	// A decal that only alpha-tests ([RemixApi] DecalTestAsBlend): an
+	// engine-flagged decal (material::decal_of's engine rules) whose alpha
+	// state, after material::blend_test_as_cutout, is a GREATER /
+	// GREATEREQUAL test without a blend (`d3d_func`: D3DCMPFUNC, 0 = no
+	// test). Such a decal goes out blended (alpha-over, its test kept) so the
+	// runtime takes it as a decal. True when the draw should blend.
+	constexpr uint8_t kCmpGreater = 5, kCmpGreaterEqual = 7;   // D3DCMP_GREATER / D3DCMP_GREATEREQUAL
+	constexpr bool decal_test_as_blend(bool enabled, bool blend, uint8_t d3d_func, bool engine_decal)
+	{
+		return enabled && engine_decal && !blend && (d3d_func == kCmpGreater || d3d_func == kCmpGreaterEqual);
+	}
 }
