@@ -174,6 +174,26 @@ namespace comp::game::save_thumbnail
 		return true;
 	}
 
+	bool peek_request(uint32_t& request)
+	{
+		std::ifstream file(thumbnail_path(), std::ios::binary);
+		if (!file) return false;
+		uint8_t head[16] = {};
+		if (!file.read(reinterpret_cast<char*>(head), sizeof(head)) || std::memcmp(head, "RTHB", 4) != 0) return false;
+		uint32_t len = 0;
+		std::memcpy(&len, head + 12, 4);
+		if (!len || len > 256) return false;
+		std::string value(len, '\0');
+		if (!file.read(value.data(), len) || value.rfind(g_prefix, 0) != 0) return false;
+		request = static_cast<uint32_t>(std::strtoul(value.c_str() + g_prefix.size(), nullptr, 10));
+		return true;
+	}
+
+	bool active()
+	{
+		return g_hooked && shared::common::config::get().save_screenshots.enabled;
+	}
+
 	void install()
 	{
 		if (!fnv_exe::known()) return;
@@ -206,7 +226,7 @@ namespace comp::game::save_thumbnail
 
 	bool is_current(const Thumbnail& t)
 	{
-		return g_hooked && shared::common::config::get().save_screenshots.enabled && t.request >= g_first_valid;
+		return active() && t.request >= g_first_valid;
 	}
 
 	void on_present()

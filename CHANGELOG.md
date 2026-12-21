@@ -2,6 +2,11 @@
 
 Newest release first. Each entry says what changed and why, and names its commits.
 
+## Unreleased
+
+### Fixes
+- Menus over the world (Wait, containers, barter, terminals, the pause menu and the rest, but not the Pip-Boy) no longer show an older view behind them. The picture behind such a menu was the newest of the small path-traced copies the mod keeps for save screenshots, which are taken only every 1.5 seconds: a player who turned and opened a menu within that time saw the room as it looked from where they faced before, and the view jumped back when the menu closed. The mod now asks Remix for a copy of the last path-traced frame when the menu opens and puts it behind the menu as soon as it arrives, a frame or two later (help issue 149).
+
 ## 1.4.0 (2026-12-16)
 
 ### Screen effects from the game (short effects on by default)

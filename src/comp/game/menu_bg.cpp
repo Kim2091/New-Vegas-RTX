@@ -66,11 +66,18 @@
  * that session.
  *
  * Other menus. The engine's single capture stays, and its texture gets the
- * runtime's thumbnail of a recent path-traced frame. Once the engine has
+ * runtime's thumbnail of the last path-traced frame. Once the engine has
  * drawn into the capture (its surface bound at SetRenderTarget), the first
  * draw that samples it (the menu's image-space pass, in the capture's own
- * frame) is preceded by a fill with the newest periodic thumbnail
- * (save_thumbnail's refresh). The thumbnail is uploaded to a plain surface
+ * frame) asks the runtime for a new thumbnail and is preceded by a fill with
+ * the newest periodic one (save_thumbnail's refresh, up to RefreshMs old: the
+ * view from up to that long before the menu opened). The runtime answers at
+ * its next present with a copy of the last frame it path traced, which is the
+ * world as it was when the menu opened (menu frames are not path traced, so
+ * no later frame replaces it); a frame or two later the first draw that
+ * samples the capture once the answer is on disk fills the capture again
+ * with it. Without the second fill the menu showed the older view for as
+ * long as it stayed open (help issue 149). The thumbnail is uploaded to a plain surface
  * and stretched by the GPU into the top level of the capture's own texture,
  * which is found from *0x011DED3C (capture_texture). The paste draws the
  * menu's image-space effects from that texture into another one every
@@ -212,6 +219,10 @@ namespace comp::game::menu_bg
 		bool g_logged_capture_texture = false;
 		IDirect3DBaseTexture9* g_cap_tex = nullptr; // the capture texture, by address
 		bool g_cap_dirty = false;                  // the engine drew into the capture since it was last filled
+		uint32_t g_fresh_req = 0;                  // thumbnail asked for when the capture was made, 0 = none pending
+		int g_fresh_frames = 0;                    // presents since g_fresh_req was asked for
+		bool g_fresh_checked = false;              // the file was checked for it this frame
+		constexpr int FRESH_WAIT_FRAMES = 120;     // the answer comes within a few frames; give up after this
 		bool g_width_set = false;                  // rtx.screenshot.thumbnailWidth sent
 
 		const auto& cfg() { return shared::common::config::get().menu_bg; }
@@ -496,21 +507,21 @@ namespace comp::game::menu_bg
 			g_cap_dirty = true;
 		}
 
-		// Every draw: the first draw since the engine drew into the capture
-		// that samples it (the menu's image-space pass, which runs in the
-		// capture's own frame) gets the newest periodic thumbnail in the
-		// capture first, so the menu never shows the empty capture.
-		void fill_before_sample(IDirect3DDevice9* dev, IDirect3DBaseTexture9* tex)
+		// A thumbnail may fill the capture: the menu opened from the game, over
+		// the frozen background, and does not draw over the capture itself.
+		bool backdrop_allowed()
 		{
-			if (!g_cap_tex || tex != g_cap_tex || !g_cap_dirty || g_session) return;
-			g_cap_dirty = false;
-			if (!g_from_game || !nvse_link::has(FNVR_F_MENU)) return;
+			if (!g_from_game || !nvse_link::has(FNVR_F_MENU)) return false;
 			// RaceSexMenu's capture also draws the face preview (0x871DC0 with
 			// menu 1036 open), which the thumbnail would cover.
 			const FnvRemixFacts& f = nvse_link::facts();
-			if (f.pipboy != FNVR_PB_CLOSED || f.top_menu == 1036) return;
+			return f.pipboy == FNVR_PB_CLOSED && f.top_menu != 1036;
+		}
+
+		// Reads the thumbnail and fills the capture with it. `what` names it in the log.
+		bool fill_from_thumbnail(IDirect3DDevice9* dev, const char* what, std::string& why)
+		{
 			save_thumbnail::Thumbnail t;
-			std::string why;
 			bool ok = save_thumbnail::read_thumbnail(t, why);
 			if (ok && !save_thumbnail::is_current(t))
 			{
@@ -519,12 +530,65 @@ namespace comp::game::menu_bg
 			}
 			if (ok && fill_backdrop(dev, t, why))
 			{
-				shared::common::log("MenuBg", std::format("menu background: the frozen capture shows thumbnail #{} ({}x{}) "
-					"of the last path-traced frame", t.request, t.width, t.height), shared::common::LOG_TYPE::LOG_TYPE_STATUS);
+				shared::common::log("MenuBg", std::format("menu background: the frozen capture shows {} thumbnail #{} ({}x{})",
+					what, t.request, t.width, t.height), shared::common::LOG_TYPE::LOG_TYPE_STATUS);
+				return true;
+			}
+			return false;
+		}
+
+		// Every draw: the first draw since the engine drew into the capture
+		// that samples it (the menu's image-space pass, which runs in the
+		// capture's own frame) asks for a thumbnail of the last path-traced
+		// frame and fills the capture with the newest periodic one meanwhile,
+		// so the menu never shows the empty capture. Once the asked-for
+		// thumbnail is on disk, the next draw that samples the capture fills
+		// it again with that one (checked once per frame).
+		void fill_before_sample(IDirect3DDevice9* dev, IDirect3DBaseTexture9* tex)
+		{
+			if (!g_cap_tex || tex != g_cap_tex || g_session) return;
+			if (g_cap_dirty)
+			{
+				g_cap_dirty = false;
+				g_fresh_req = 0;
+				if (!backdrop_allowed() || !save_thumbnail::active()) return;
+				g_fresh_req = save_thumbnail::request_thumbnail();
+				g_fresh_frames = 0;
+				g_fresh_checked = true;  // the answer comes at the runtime's present at the earliest
+				std::string why;
+				if (!fill_from_thumbnail(dev, "the newest periodic", why))
+					shared::common::log("MenuBg", std::format("menu background left as the engine's capture until the "
+						"thumbnail of the last path-traced frame arrives: {}", why), shared::common::LOG_TYPE::LOG_TYPE_STATUS);
 				return;
 			}
-			shared::common::log("MenuBg", std::format("menu background left as the engine's capture: {}", why),
-				shared::common::LOG_TYPE::LOG_TYPE_WARN);
+			if (!g_fresh_req || g_fresh_checked) return;
+			g_fresh_checked = true;
+			uint32_t on_disk = 0;
+			if (!save_thumbnail::peek_request(on_disk) || on_disk < g_fresh_req) return;
+			// A later request (the periodic refresh) is answered from the same
+			// last path-traced frame while the menu is open, so it does too.
+			g_fresh_req = 0;
+			if (!backdrop_allowed()) return;
+			std::string why;
+			if (!fill_from_thumbnail(dev, "the last path-traced frame's", why))
+				shared::common::log("MenuBg", std::format("menu background keeps the earlier picture: {}", why),
+					shared::common::LOG_TYPE::LOG_TYPE_WARN);
+		}
+
+		// Present: one check of the file per frame; an answer that never comes
+		// ends the wait. After the menu closes nothing samples the capture, and
+		// the next menu's capture starts a new wait.
+		void fresh_present()
+		{
+			g_fresh_checked = false;
+			if (!g_fresh_req) return;
+			if (++g_fresh_frames >= FRESH_WAIT_FRAMES)
+			{
+				shared::common::log("MenuBg", std::format("menu background: thumbnail #{} of the last path-traced frame "
+					"did not arrive within {} frames; the menu keeps the earlier picture", g_fresh_req, FRESH_WAIT_FRAMES),
+					shared::common::LOG_TYPE::LOG_TYPE_WARN);
+				g_fresh_req = 0;
+			}
 		}
 
 		// The thumbnails are as wide as half the screen: the frozen
@@ -821,6 +885,7 @@ namespace comp::game::menu_bg
 		}
 
 		backdrop_present(f, menu_ok);
+		fresh_present();
 
 		if (!g_session || !g_active) return;
 
@@ -864,6 +929,7 @@ namespace comp::game::menu_bg
 		forget_targets();
 		g_cap_tex = nullptr;
 		g_cap_dirty = false;
+		g_fresh_req = 0;
 		g_window = Window::Idle;
 		g_game_rt0 = nullptr;
 		g_game_ds  = nullptr;

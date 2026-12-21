@@ -34,6 +34,14 @@ namespace comp::game::save_thumbnail
 	// Reads the latest thumbnail of this session from rtx-remix\thumbnail.rgb.
 	bool read_thumbnail(Thumbnail& t, std::string& why);
 
+	// Reads only the request number of the latest thumbnail of this session
+	// (the file's header), for a cheap per-frame check that an answer came.
+	bool peek_request(uint32_t& request);
+
+	// Thumbnails are in use: [SaveScreenshots] Enabled=1 and the save hook is
+	// installed. The menu background is only filled from them then.
+	bool active();
+
 	// The thumbnail shows the place the player is in now: the periodic
 	// refresh asked for it since the last load or cell change.
 	bool is_current(const Thumbnail& t);
