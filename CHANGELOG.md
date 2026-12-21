@@ -2,6 +2,11 @@
 
 Newest release first. Each entry says what changed and why, and names its commits.
 
+## Unreleased
+
+### Fixes
+- The game no longer crashes about 15 seconds after start, on the loading screen, when path-traced scopes are off (`[Scopes] PathTraced=0`, or their hooks could not be installed). The Remix menu's scope editor rows then started at zero, below the Field stop row's minimum of 1; the wrapper logged that row with an empty ini section, and the log line's formatting threw (`std::format_error`, "String pointer is null.") on the thread that presents. 1.3.0 and 1.4.0 are affected. The scope editor rows now start from the default lens, the line names the row without a section, log lines on these paths format without throwing, and an error in the Host Settings sync stops only that sync for the session. (help issue 147)
+
 ## 1.4.0 (2026-12-16)
 
 ### Screen effects from the game (short effects on by default)

@@ -34,6 +34,14 @@ With NVTF, set `bUseDefaultPoolForTextures = 1` under `[DirectX]` and
 `Data\NVSE\Plugins\nvtf.ini`. See the setup checklist in
 [Install](../getting-started/install.md).
 
+## The game crashes on the loading screen soon after start (1.3.0, 1.4.0)
+
+With path-traced scopes off (`PathTraced=0` under `[Scopes]` in
+`remix-comp.ini`), 1.3.0 and 1.4.0 crash about 15 seconds after the game
+starts. The crash log names a C++ exception, `std::format_error`, "String
+pointer is null.", thrown by `d3d9.dll`. Until a release with the fix is out,
+set `PathTraced=1`.
+
 ## The Host Settings tab is empty
 
 It needs the Remix runtime and bridge from the New Vegas RTX release;

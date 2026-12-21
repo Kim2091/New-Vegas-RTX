@@ -311,15 +311,19 @@ namespace shared::common
 		g_file_tried = true;
 	}
 
+	// A log call never throws into the game (the hook or frame it runs on):
+	// a line that fails to be written is dropped.
 	void log(const std::string_view& module_str, const std::string_view& msg, LOG_TYPE type, bool highlight,
 		bool newline_infront)
 	{
-		emit(module_str, msg, type, highlight, newline_infront, true);
+		try { emit(module_str, msg, type, highlight, newline_infront, true); }
+		catch (...) {}
 	}
 
 	void log_event(const std::string_view& module_str, const std::string_view& msg, LOG_TYPE type)
 	{
-		emit(module_str, msg, type, false, false, false);
+		try { emit(module_str, msg, type, false, false, false); }
+		catch (...) {}
 	}
 
 	uint64_t log_warning_count() { return g_warnings.load(std::memory_order_relaxed); }

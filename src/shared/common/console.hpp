@@ -1,5 +1,6 @@
 #pragma once
 #include "shared/globals.hpp"
+#include "shared/common/log_format.hpp"
 
 namespace shared::common
 {

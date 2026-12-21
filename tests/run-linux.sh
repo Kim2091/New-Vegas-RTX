@@ -36,6 +36,7 @@ TESTS=(
 	"guard|/WX|/I$ROOT/nvse_plugin/src /I$SRC|tests/guard/guard_test.cpp nvse_plugin/src/guard.cpp|"
 	"hook_chain|/WX|/I$T/hook_chain /I$SRC /I$MH/include|tests/hook_chain/hook_chain_test.cpp src/comp/game/call_chain.cpp|minhook"
 	"light_tuning|/WX|/I$T/light_tuning /I$SRC|tests/light_tuning/light_rules_test.cpp src/comp/game/light_rules.cpp|"
+	"log_format|/WX|/I$SRC|tests/log_format/log_format_test.cpp|"
 	"remix_header|/WX -Wno-missing-field-initializers|/I$ROOT/deps/bridge_api|tests/remix_header/remix_header_test.cpp|"
 	"sampler|/WX|/I$T/sampler /I$SRC|tests/sampler/sampler_test.cpp src/comp/game/sampler.cpp|psapi.lib"
 	"scope_fit|/WX|/I$T/scope_fit /I$SRC|tests/scope_fit/scope_fit_test.cpp src/comp/game/scope_fit.cpp|"

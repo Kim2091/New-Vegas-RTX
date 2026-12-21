@@ -1460,9 +1460,17 @@ namespace comp::host_settings
 					Setting& s = s_settings[i];
 					const double shown = s_values[i];
 					if (!s.handle || !s.field || std::isnan(shown) || shown == s.last) continue;
-					shared::common::log("HostSettings", std::format(
-						"[{}] {}={} is outside the menu range; the menu shows {} (ini value kept until changed)",
-						s.sec, s.key, format_ini(s, s.last), format_ini(s, shown)),
+					// Scope editor rows have no ini section (s.sec null): a null
+					// string in std::format throws, which crashed 1.3.0 here
+					// (help issue 147: [Scopes] PathTraced=0 leaves Field stop at 0,
+					// below the row's minimum of 1).
+					const std::string where = s.sec
+						? shared::common::log_format("[{}] {}", s.sec, shared::common::log_str(s.key))
+						: std::string(shared::common::log_str(s.key));
+					shared::common::log("HostSettings", shared::common::log_format(
+						"{}={} is outside the menu range; the menu shows {}{}",
+						where, format_ini(s, s.last), format_ini(s, shown),
+						s.sec ? " (ini value kept until changed)" : ""),
 						shared::common::LOG_TYPE::LOG_TYPE_WARN, false);
 					s.last = shown;
 				}
@@ -1494,42 +1502,73 @@ namespace comp::host_settings
 		}
 	}
 
+	namespace
+	{
+		void on_present_body(IDirect3DDevice9* dev)
+		{
+			if (!s_started)
+			{
+				if (++s_frames < kWarmupFrames) return;
+				s_started = true;
+				register_all();
+				s_frames = 0;
+				return;
+			}
+			if (!s_ready) return;
+
+			if (++s_info_frames >= kInfoFrames)
+			{
+				s_info_frames = 0;
+				refresh_saved_report();
+				refresh_scope_status();
+			}
+
+			// The poll is a synchronous bridge round trip: it waits for the server
+			// to work through every draw queued before it, a hitch on each poll
+			// frame (p95 frame time in the perf log). Values only change while the
+			// Remix menu is open, so poll only then, plus once on the frame it
+			// closes. The bridge client answers GetUIState from its own copy of
+			// the menu state, with no round trip.
+			auto& bridge = shared::common::remix_api::get().m_bridge;
+			const bool menu_open = bridge.GetUIState && bridge.GetUIState() != REMIXAPI_UI_STATE_NONE;
+			game::scopes::editor::overlay(s_scope_overlay && menu_open);
+			static bool s_menu_was_open = false;
+			const bool closed_now = s_menu_was_open && !menu_open;
+			s_menu_was_open = menu_open;
+
+			if (++s_frames < kPollFrames && !closed_now) return;
+			s_frames = 0;
+			if (menu_open || closed_now) poll(dev);
+			else follow_local_changes();
+		}
+	}
+
+	// Runs after every Present, on whichever thread presents (the loading
+	// screen's thread too). Nothing here may throw into the game: an
+	// exception stops the menu sync for the session and is logged once.
 	void on_present(IDirect3DDevice9* dev)
 	{
 		PROFILE_ZONE_N("host_settings::on_present");
-		if (!s_started)
+		static bool s_failed = false;
+		if (s_failed) return;
+		try
 		{
-			if (++s_frames < kWarmupFrames) return;
-			s_started = true;
-			register_all();
-			s_frames = 0;
-			return;
+			on_present_body(dev);
 		}
-		if (!s_ready) return;
-
-		if (++s_info_frames >= kInfoFrames)
+		catch (const std::exception& e)
 		{
-			s_info_frames = 0;
-			refresh_saved_report();
-			refresh_scope_status();
+			s_failed = true;
+			s_ready = false;
+			shared::common::log("HostSettings", shared::common::log_format(
+				"stopped: {} -- the Remix menu's Host Settings no longer follow remix-comp.ini this session",
+				shared::common::log_str(e.what())), shared::common::LOG_TYPE::LOG_TYPE_ERROR, true);
 		}
-
-		// The poll is a synchronous bridge round trip: it waits for the server
-		// to work through every draw queued before it, a hitch on each poll
-		// frame (p95 frame time in the perf log). Values only change while the
-		// Remix menu is open, so poll only then, plus once on the frame it
-		// closes. The bridge client answers GetUIState from its own copy of
-		// the menu state, with no round trip.
-		auto& bridge = shared::common::remix_api::get().m_bridge;
-		const bool menu_open = bridge.GetUIState && bridge.GetUIState() != REMIXAPI_UI_STATE_NONE;
-		game::scopes::editor::overlay(s_scope_overlay && menu_open);
-		static bool s_menu_was_open = false;
-		const bool closed_now = s_menu_was_open && !menu_open;
-		s_menu_was_open = menu_open;
-
-		if (++s_frames < kPollFrames && !closed_now) return;
-		s_frames = 0;
-		if (menu_open || closed_now) poll(dev);
-		else follow_local_changes();
+		catch (...)
+		{
+			s_failed = true;
+			s_ready = false;
+			shared::common::log("HostSettings", "stopped: unknown exception -- the Remix menu's Host Settings no "
+				"longer follow remix-comp.ini this session", shared::common::LOG_TYPE::LOG_TYPE_ERROR, true);
+		}
 	}
 }

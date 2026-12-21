@@ -3406,6 +3406,17 @@ namespace comp::game::scopes
 	{
 		Fields& fields()
 		{
+			// Without the scope hooks ([Scopes] PathTraced=0, hooks not in)
+			// editor_follow never fills the fields: start them from the
+			// default lens, so no Remix menu row starts outside its range
+			// (Field stop 0 is below its minimum of 1; help issue 147). With the
+			// hooks, editor_follow overwrites them on its first frame.
+			static bool s_seeded = false;
+			if (!s_seeded)
+			{
+				s_seeded = true;
+				fields_from(data::Lens{}, false);
+			}
 			return g_fields;
 		}
 
