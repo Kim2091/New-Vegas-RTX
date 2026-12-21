@@ -640,6 +640,11 @@ namespace comp::host_settings
 				"Draw capture: a lit draw that blends additively or as a multiply with its geometry's own alpha "
 				"property (glass such as Rex's brain dome or the Q-35's coils) is drawn with that blend. Off: every "
 				"such pass is dropped as a raster light pass, and that glass is not drawn.");
+			add_bool(St, "RemixApi", "MultiplyGlass", "Tinted glass for multiply glass", L, &r.multiply_glass, true,
+				"Glass the game multiplies onto what is behind it (Rex's brain dome) is drawn as clear glass "
+				"tinted by its texture. Off: it keeps the multiply blend, which the path tracer shows as a dark, "
+				"nearly solid surface. Needs \"Additive / multiply glass\". New materials are built as the glass "
+				"draws.");
 
 			// ---- [RemixApi] unlit FX, particles, first person, glow tint ----
 			const char* Fx = "RemixApi: FX & first person";

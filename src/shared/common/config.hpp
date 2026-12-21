@@ -219,6 +219,11 @@ namespace shared::common
 			// Rex's brain dome, the Q-35's coils) is drawn with that blend
 			// instead of dropped as a raster light pass (material::own_blend).
 			bool capture_own_blend = true;
+			// [RemixApi] MultiplyGlass: such a pass that multiplies (Rex's brain
+			// dome) goes out as clear glass tinted by its texture
+			// (material::Desc::multiply_glass) instead of with the multiply blend,
+			// which the runtime traced as a dark, mostly opaque surface.
+			bool multiply_glass = true;
 
 			// Time the scene statics' seed pass may take per frame, microseconds
 			// (members of the loaded scene graph recorded without a draw).

@@ -2,6 +2,11 @@
 
 Newest release first. Each entry says what changed and why, and names its commits.
 
+## Unreleased
+
+### Fixes
+- Rex's brain dome is glass again instead of a solid black helmet (help issue 154). 1.4.0 started drawing the dome, which the game blends by multiplying it onto what is behind it, and the path tracer showed that blend as a dark, nearly solid surface. Glass blended this way is now drawn as clear glass tinted by its texture. The Q-35 matter modulator's glowing coils are unchanged. Option: `[RemixApi] MultiplyGlass` (on by default; off restores the 1.4.0 behaviour).
+
 ## 1.4.0 (2026-12-16)
 
 ### Screen effects from the game (short effects on by default)

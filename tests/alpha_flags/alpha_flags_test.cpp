@@ -3,6 +3,7 @@
 //   creatures\dog\rex_skullcap.nif "##SkullCap:0"            0x1043 (blend, Zero / SrcColor)
 //   weapons\2handrifle\plasmarifle02.nif "##PLRGlassTube:0"  0x100D (blend, SrcAlpha / One)
 //   creatures\dog\rex.nif "Mouth:0"                          0x12EC (test only, SrcAlpha / InvSrcAlpha unused)
+// and alpha_flags::multiply_glass for the dome (help issue 154).
 // Builds natively (no Windows headers): see build_test.bat.
 #include "../../src/comp/game/alpha_flags.hpp"
 
@@ -21,6 +22,16 @@ namespace
 	static_assert(!af::blend_is(0x100D, ONE, ONE), "an engine One / One light pass is not the coils' blend");
 	static_assert(!af::blend_is(0x12EC, SRCALPHA, INVSRCALPHA), "blend bit off: never the geometry's own blend");
 	static_assert(af::blend_is(0x00ED, SRCALPHA, INVSRCALPHA), "plain alpha blending");
+
+	// Help issue 154: the dome's own multiply goes out as glass; the coils'
+	// additive blend and plain alpha blending do not.
+	static_assert(af::multiply(ZERO, SRCCOLOR) && af::multiply(DESTCOLOR, ZERO), "both multiply orders");
+	static_assert(af::multiply_glass(true, true, ZERO, SRCCOLOR), "Rex's dome: glass");
+	static_assert(!af::multiply_glass(false, true, ZERO, SRCCOLOR), "MultiplyGlass=0");
+	static_assert(!af::multiply_glass(true, false, ZERO, SRCCOLOR), "an engine multiply pass is no own blend");
+	static_assert(!af::multiply_glass(true, true, SRCALPHA, ONE), "Q-35 coils stay additive");
+	static_assert(!af::multiply_glass(true, true, SRCALPHA, INVSRCALPHA), "alpha blending is no multiply");
+	static_assert(af::kMultiplyGlassThickness > 0.0f && af::kMultiplyGlassIor >= 1.0f, "a valid thin wall");
 	static_assert(!af::blend_is(0x0017, ONE, ONE), "factor 11+ is out of range");   // src 11
 }
 

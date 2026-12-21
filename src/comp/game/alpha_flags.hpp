@@ -24,4 +24,30 @@ namespace comp::game::alpha_flags
 		const uint32_t s = (af >> 1) & 0xFu, d = (af >> 5) & 0xFu;
 		return blends(af) && s < kCount && d < kCount && kD3dBlend[s] == src && kD3dBlend[d] == dst;
 	}
+
+	// A multiply blend (D3DBLEND values): Zero / SrcColor or DestColor / Zero,
+	// dst = dst x src. Rex's brain dome blends Zero / SrcColor.
+	constexpr uint32_t kBlendZero = 1, kBlendSrcColor = 3, kBlendDestColor = 9;
+	constexpr bool multiply(uint32_t src, uint32_t dst)
+	{
+		return (src == kBlendZero && dst == kBlendSrcColor) || (src == kBlendDestColor && dst == kBlendZero);
+	}
+
+	// [RemixApi] MultiplyGlass: a lit draw that blends as a multiply with its
+	// geometry's own NiAlphaProperty (`own_blend`, material::own_blend) goes
+	// out as clear glass tinted by its texture (material::Desc::multiply_glass)
+	// instead of with the multiply blend on the instance.
+	constexpr bool multiply_glass(bool enabled, bool own_blend, uint32_t src, uint32_t dst)
+	{
+		return enabled && own_blend && multiply(src, dst);
+	}
+
+	// The glass's thin wall: the runtime measures a thin wall's transmittance
+	// over a distance of 1, so a wall 1 thick lets the texture's colour
+	// through once, head-on, as the game's dst x src does.
+	inline constexpr float kMultiplyGlassThickness = 1.0f;
+	// Window glass; reflects about 4 % head-on, as the game's environment map
+	// on the same surface suggests a reflective shell.
+	inline constexpr float kMultiplyGlassIor = 1.5f;
 }
+

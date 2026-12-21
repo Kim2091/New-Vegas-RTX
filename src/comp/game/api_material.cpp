@@ -67,6 +67,7 @@ namespace comp::game::api::material
 			if (ef != 1.0f) h.pod(ef);
 		}
 		if (m.hair_bake) h.mix(m.hair_bake);
+		if (m.multiply_glass) h.mix(0x4D554C474C415353ull);   // "MULGLASS"
 		if (m.stealth)
 		{
 			// The glass is built from [StealthField] Ior (stealth_field::fill_glass):
@@ -863,6 +864,36 @@ namespace comp::game::api::material
 
 		const uint64_t albedo = take(md.diffuse, textures::Flavor::Unorm);
 		if (!albedo) return decline(Decline::Texture);
+
+		static_assert(alpha_flags::kBlendZero == D3DBLEND_ZERO && alpha_flags::kBlendSrcColor == D3DBLEND_SRCCOLOR &&
+			alpha_flags::kBlendDestColor == D3DBLEND_DESTCOLOR, "alpha_flags D3DBLEND values must follow d3d9.h");
+		if (md.multiply_glass)
+		{
+			// Desc::multiply_glass: clear glass that lets the albedo's colour
+			// through (its transmittance texture), thin-walled, no blend or
+			// test. The albedo only tints: no vertex colour, no opaque layer.
+			const std::wstring p_tr = texture_path(albedo);
+			remixapi_MaterialInfoTranslucentEXT tr = {};
+			tr.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TRANSLUCENT_EXT;
+			tr.pNext = nullptr;
+			tr.transmittanceTexture = p_tr.c_str();
+			tr.refractiveIndex = alpha_flags::kMultiplyGlassIor;
+			tr.transmittanceColor = { 1.0f, 1.0f, 1.0f };
+			tr.transmittanceMeasurementDistance = 1.0f;   // unused by a thin wall, must be positive
+			tr.thinWallThickness_hasvalue = 1;
+			tr.thinWallThickness_value = alpha_flags::kMultiplyGlassThickness;
+			tr.useDiffuseLayer = 0;
+			remixapi_MaterialInfo mi;
+			init_material_info(mi, next_object_hash(key, domain), &tr);
+			mi.filterMode = md.filter;
+			mi.wrapModeU = md.wrap_u;
+			mi.wrapModeV = md.wrap_v;
+			m.no_vertex_color = true;
+			m.alpha_dropped = true;
+			m.handle = create_material(mi);
+			if (!m.handle) return decline(Decline::Build);
+			return;
+		}
 
 		if (md.plain)
 		{

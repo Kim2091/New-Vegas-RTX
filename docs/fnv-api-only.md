@@ -383,6 +383,15 @@ boundary (another mod took its call sites) the overlay is not added.
   line, one `capture: geometry ... own NiAlphaProperty` log line per
   geometry). A lit mesh whose own blend matches the engine's light-pass
   factors keeps its first pass and drops the rest, like any other object.
+- Multiply glass of the geometry's own blend (`[RemixApi] MultiplyGlass=1`,
+  the default) does not keep the multiply blend: it goes out as a thin-walled
+  translucent material (`material::Desc::multiply_glass`) whose transmittance
+  texture is the albedo, wall thickness 1 (the runtime measures a thin wall's
+  transmittance over 1, so the texture's colour passes once, head-on, as the
+  game's dst x src) and IOR 1.5. The runtime traces a multiply blend as an
+  opaque-material surface with opacity 1 - the albedo's luminance, so the
+  dome's dark blue texture (49, 87, 118) came out as a nearly solid black
+  shell (help issue 154). The additive coils keep their blend.
 - Draw capture's "first pass of an object per frame" rule keys objects by the
   dispatcher's NiGeometry and the draw's index range, so each run of a
   segmented object-LOD block (one draw per run of the cells it shows) is its

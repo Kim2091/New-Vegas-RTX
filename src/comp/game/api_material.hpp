@@ -77,6 +77,15 @@ namespace comp::game::api::material
 		// A surface under a stealth field: real glass instead of this material
 		// (stealth_field.hpp). Set with no alpha state on the Desc.
 		bool stealth = false;
+		// Glass the game multiplies onto what is behind it (dst x src, the
+		// geometry's own NiAlphaProperty: Rex's brain dome), [RemixApi]
+		// MultiplyGlass: a thin-walled translucent material whose
+		// transmittance is the albedo texture, so what is behind shows through
+		// tinted by it. As a multiply blend on the instance the runtime traced
+		// it as a mostly opaque surface (opacity 1 - the albedo's luminance) in
+		// the texture's dark colour: a black dome (help issue 154). Set with no
+		// alpha state on the Desc.
+		bool multiply_glass = false;
 		// The draw blends (scene statics, SceneClaimAlphaBlend): the material
 		// takes its alpha state (test and blend) from the instance's
 		// InstanceInfoBlendEXT (useDrawCallAlphaState), as the runtime's legacy

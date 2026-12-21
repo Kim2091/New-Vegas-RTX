@@ -4,6 +4,7 @@
 #include "api_identity.hpp"
 #include "api_rtxconf.hpp"
 #include "api_material.hpp"
+#include "alpha_flags.hpp"
 #include "api_camera.hpp"
 #include "api_hair_bake.hpp"
 #include "scene_graph.hpp"
@@ -657,6 +658,7 @@ namespace comp::game::api_submit
 		const bool multiply = (src == D3DBLEND_DESTCOLOR && dst == D3DBLEND_ZERO) ||
 			(src == D3DBLEND_ZERO && dst == D3DBLEND_SRCCOLOR);
 		const uintptr_t engine_geo = scene_graph::current_geometry();
+		bool own_multiply = false;   // multiply glass of the geometry's own blend (Desc::multiply_glass)
 		if (blended && lit && (dst == D3DBLEND_ONE || multiply))
 		{
 			// Unless the blend is the geometry's own: multiply / additive
@@ -665,6 +667,8 @@ namespace comp::game::api_submit
 				!material::own_blend(engine_geo, src, dst))
 				return dropped(g_c.lighting);
 			g_c.own_blend++;
+			own_multiply = alpha_flags::multiply_glass(shared::common::config::get().remix_api.multiply_glass, true,
+				src, dst);
 			if (g_logged_own_blend.size() < kMaxRefusalLogs && g_logged_own_blend.insert(engine_geo).second)
 				shared::common::log("RemixApi", std::format("capture: geometry 0x{:X} PS 0x{:08X} blends {} / {} with its "
 					"own NiAlphaProperty: drawn as the surface with that blend, not dropped as raster lighting{}",
@@ -823,6 +827,16 @@ namespace comp::game::api_submit
 			md.stealth = true;
 			md.blend = false;
 			md.alpha_func = md.alpha_ref = 0;
+		}
+		// Multiply glass of the geometry's own blend: clear glass tinted by its
+		// texture (Desc::multiply_glass), not a multiply blend on the instance.
+		else if (own_multiply)
+		{
+			md.multiply_glass = true;
+			md.blend = false;
+			md.alpha_func = md.alpha_ref = 0;
+			md.hair_layer = nullptr;
+			md.hair_bake = 0;
 		}
 
 		const uint64_t mkey = material::key(md);
