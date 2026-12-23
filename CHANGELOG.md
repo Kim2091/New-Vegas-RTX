@@ -10,6 +10,9 @@ Three waits on the game thread are gone or moved off it. In an A/B on 1.3.0, fra
 - Display mode: the cached answer to `GetDisplayMode` no longer expires after a second. D3DX asks once per texture it creates, and each refresh was a round trip through the bridge that waited behind the cell load's queue. `Reset`, `ResetEx` and a display change still clear the cache.
 - Water: the ripple normal map (a 1024² FFT and BC5 encode, 47-400 ms the first time water comes into view) is made on a worker thread. The water keeps its plain look until the map is ready; only the upload stays on the game thread. The worker's result is never freed at exit, so quitting while it still runs cannot hang the game.
 
+### Crash when a shader's constant table lay above 2 GB
+The wrapper reads the names of a shader's constants through D3DX. D3DX tells a constant handle from a name string by the top bit of the address unless it is told that the program is large address aware. A table that was allocated above 2 GB therefore had its handles read as strings, and the game crashed in `d3dx9_43.dll` the first time a new shader was drawn after the game had used that much memory. The wrapper now passes `D3DXCONSTTABLE_LARGEADDRESSAWARE`.
+
 ## 1.4.0 (2026-12-16)
 
 ### Screen effects from the game (short effects on by default)
