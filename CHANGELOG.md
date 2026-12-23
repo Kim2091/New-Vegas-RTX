@@ -2,6 +2,14 @@
 
 Newest release first. Each entry says what changed and why, and names its commits.
 
+## Unreleased
+
+### Fewer game-thread stalls while new ground loads (PR #8, by Momus Digital)
+Three waits on the game thread are gone or moved off it. In an A/B on 1.3.0, frames over 33 ms while streaming new ground went from 28.5 to 16.8 per run, and the 165-220 ms stalls per town tour from mesh hashing and water are gone. Steady FPS and load times are unchanged.
+- Statics: each candidate mesh is hashed in place with XXH3 under a read-only lock, instead of being copied out and run through the old 64-bit hash (a helper call per 8 bytes in this 32-bit build). A 160 KB mesh took 77 µs and now takes 5 µs. The same buffers are refused as before; replacement packs (`asset_keys`) are not affected.
+- Display mode: the cached answer to `GetDisplayMode` no longer expires after a second. D3DX asks once per texture it creates, and each refresh was a round trip through the bridge that waited behind the cell load's queue. `Reset`, `ResetEx` and a display change still clear the cache.
+- Water: the ripple normal map (a 1024² FFT and BC5 encode, 47-400 ms the first time water comes into view) is made on a worker thread. The water keeps its plain look until the map is ready; only the upload stays on the game thread. The worker's result is never freed at exit, so quitting while it still runs cannot hang the game.
+
 ## 1.4.0 (2026-12-16)
 
 ### Screen effects from the game (short effects on by default)
