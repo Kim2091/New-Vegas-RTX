@@ -269,6 +269,12 @@ namespace
 				at<void(__cdecl*)(const char*)>(fnv::addr::kSaveScreenshot)("FalloutNV_trace_screenshot.bmp");
 				std::fprintf(g_log, "test: %s\n", line.c_str());
 			}
+			else if (line == "savepicture")
+			{
+				int width = 512, height = 512;  // as the game asks for on a wide screen
+				at<void*(__cdecl*)(int*, int*, const char*)>(fnv::addr::kTakeSavePicture)(&width, &height, "FalloutNV_trace_savepicture.bmp");
+				std::fprintf(g_log, "test: %s, %d x %d\n", line.c_str(), width, height);
+			}
 			else if (line == "unattended") run_unattended();
 			else if (line == "boxes off" || line == "boxes on") at<void(__cdecl*)(bool)>(fnv::addr::kNoMessageBoxes)(line.back() == 'f');
 			else if (line.rfind("rtx.", 0) == 0) change_option(line);

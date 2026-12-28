@@ -187,6 +187,10 @@ namespace fnv::addr
 	constexpr uint8_t kCellLikeOutdoors = 0x80;  // a room with the weather and light of the outdoors, such as a walled yard
 	constexpr Address kSaveScreenshot { "ScreenShot::TakeScreenShot", 0x00878860, "1.4.0.525",
 		"cdecl(const char* path). Saves the back buffer as a bmp file, as the Print Screen key does. No path: ScreenShot<n>.bmp." };
+	constexpr Address kScreenshotKeyCall { "call of the screenshot for the Print Screen key", 0x00870545, "1.4.0.525",
+		"The only call of TakeScreenShot, in the main loop after the interface is drawn." };
+	constexpr Address kTakeSavePicture { "ScreenShot::TakeSaveGameScreenShot", 0x00878F60, "1.4.0.525",
+		"cdecl(int* width, int* height, const char* path), returns NiPixelData*. Draws the world once more for the picture in a save. A path also writes it as a bmp file." };
 	constexpr Address kNoMessageBoxes { "MessageMenu::DisableMessageMenu", 0x007AA6B0, "1.4.0.525",
 		"cdecl(bool). True closes the open message box and holds back further ones, false shows those held back." };
 	constexpr uintptr_t kReferencePlace = 0x30;  // 3 floats: the reference's place in the world, the last one is the height

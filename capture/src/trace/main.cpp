@@ -1004,6 +1004,7 @@ static void prepare_game()
 	fnv::find_shut_in_lamps(g_log);
 	fnv::draw_still_shapes_in_turns(g_log);
 	fnv::tell_held_objects_apart(g_log);
+	fnv::leave_screenshots_to_remix(g_log);
 	fnv::hand_over_glow(g_log);
 	fnv::keep_whites(g_log);
 	fnv::grade_by_menu(g_log);
