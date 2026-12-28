@@ -6,6 +6,7 @@ Newest release first. Each entry says what changed and why, and names its commit
 
 ### 2.0 Beta 1: the game draws, Remix Plus reads (2026-12-27)
 A new engine side beside the 1.x wrapper, in [`capture/`](capture/README.md). The game draws everything as usual, and Remix Plus places those draws by running the game's own vertex shaders. Nothing is recognised by texture, mesh or shader lists, so mods that change shaders, scopes, menus or the Pip-Boy work without special support. It needs no xNVSE plugin. The 1.x wrapper in `src/` is unchanged and stays the stable version.
+- New models and textures come with the package as a Remix mod (`rtx-remix/mods/NewVegasRTX`): fences, power poles, rocks, desert plants, grass, ground and the buildings of Goodsprings. The package has two files per install type because of them, 1-Main and 2-Textures. Enable All Enhanced Assets in the menu switches them off.
 - Not carried over from 1.4.0: the path-traced scope and its editor (the game's own scopes and those of B42 Optics are used instead), `remix-comp.ini`, the light and emissive rule files, and the RemixFX screen effects (the game's own screen effects are kept).
 
 ### Fewer game-thread stalls while new ground loads (PR #8, by Momus Digital)
