@@ -32,6 +32,7 @@
 !*.def
 
 # Assets
+!docs/assets/**/*.jpg
 !*.png
 
 # RemixFX effects: the source and the compiled passes the package ships
