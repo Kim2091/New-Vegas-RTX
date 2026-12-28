@@ -4,6 +4,9 @@ Newest release first. Each entry says what changed and why, and names its commit
 
 ## Unreleased
 
+### Fixed: the game's own screenshots were empty (2026-12-28)
+Print Screen makes the game save `ScreenShot<n>.bmp` in its folder. The bridge did not hand it the rendered picture. `client.enableBackbufferCapture` is now on in `.trex/bridge.conf`, and it needs the bridge built with the matching fix. Remix Plus's own screenshot, on the same key, goes to the `Screenshots` folder as before.
+
 ### Fixed: a second weapon that lagged behind (2026-12-28)
 With the same field of view for the weapon and the world, from a setting, a mod or the `fov` command, a copy of the weapon stayed behind for a few frames whenever the player started to walk or turned. The renderer knows held objects by their own field of view, so the two are now always drawn at least a quarter of a degree apart.
 

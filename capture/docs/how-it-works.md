@@ -679,6 +679,7 @@ them, so they are captured again whenever any constant changes.
   opens. Each draw names its pixel shader by the hash that `tools/fnv/shader_hashes.py` prints.
 - `turn <degrees> <n>` in the command file turns the player by the same angle in each of the next n frames, so that every frame of
   a recorded turn has a known view, whatever the frame rate is.
+- `gamescreenshot` runs the function behind the game's Print Screen key and saves `FalloutNV_trace_screenshot.bmp`.
 - `unattended` in the command file marks the game's tips as seen and turns the idle camera off, so that neither gets into the
   pictures of an automated run. Send it once after a game is loaded.
 - `interface on|off`, `god on|off`, `ai on|off` and `collision on|off` set what the console's `tm`, `tgm`, `tai` and `tcl` only

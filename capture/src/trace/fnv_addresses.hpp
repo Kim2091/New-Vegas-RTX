@@ -185,6 +185,8 @@ namespace fnv::addr
 	// a pointer to two int32_t. Checked in the game by New Vegas RTX 1.4.0 (nvse_plugin/src/engine.hpp).
 	constexpr uintptr_t kPlaceName = 0x1C, kCellGridPlace = 0x48;
 	constexpr uint8_t kCellLikeOutdoors = 0x80;  // a room with the weather and light of the outdoors, such as a walled yard
+	constexpr Address kSaveScreenshot { "ScreenShot::TakeScreenShot", 0x00878860, "1.4.0.525",
+		"cdecl(const char* path). Saves the back buffer as a bmp file, as the Print Screen key does. No path: ScreenShot<n>.bmp." };
 	constexpr Address kNoMessageBoxes { "MessageMenu::DisableMessageMenu", 0x007AA6B0, "1.4.0.525",
 		"cdecl(bool). True closes the open message box and holds back further ones, false shows those held back." };
 	constexpr uintptr_t kReferencePlace = 0x30;  // 3 floats: the reference's place in the world, the last one is the height
