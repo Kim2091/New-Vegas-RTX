@@ -155,6 +155,10 @@ namespace fnv
 	// Puts ours into a call of the engine. next: what the call called, which may be another mod's function.
 	bool replace_call(const addr::Address& call, void* ours, void** next);
 
+	// The runtime tells the weapon and the arms from the world by their field of view, so it is never the same (fnv_held.cpp).
+	// FNV_PROXY_HELD_FOV=game leaves it as it is. tell_held_objects_apart once, next to apply_game_settings.
+	void tell_held_objects_apart(FILE* log);
+
 	// Flat cards that imitate light and fog are not drawn (fnv_cards.cpp): the path tracer makes both itself, as in New Vegas
 	// RTX 1.4.0. FNV_PROXY_CARDS=keep draws them all, "light" keeps the fog cards. leave_out_cards once, after
 	// draw_whole_rooms. set_cards changes it in the running game and returns false for an unknown word.

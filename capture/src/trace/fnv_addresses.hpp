@@ -172,6 +172,13 @@ namespace fnv::addr
 		"E8 and a relative address, to 0x00871A50, which waits for the interface's update while the Pip-Boy is up." };
 	constexpr Address kPlayer { "PlayerCharacter*", 0x011DEA3C, "1.4.0.525",
 		"The player. Its cell is at +0x40, a form's id at +0x0C, a cell's flags at +0x24 (bit 0: indoors)." };
+	// The fields of view in degrees, and the function that returns the second one:
+	// push ebp; mov ebp,esp; push ecx; mov [ebp-4],ecx; mov eax,[ebp-4]; fld [eax+0x674]; mov esp,ebp; pop ebp; ret.
+	constexpr uintptr_t kPlayerWorldFov = 0x670, kPlayerHeldFov = 0x674;
+	constexpr Address kHeldFov { "PlayerCharacter::Get1stPersonFOV", 0x00874900, "1.4.0.525",
+		"thiscall, returns a float. Its eight callers, 0x008747D3 to 0x00875F03, all draw the world or the weapon." };
+	constexpr unsigned char kHeldFovCode[] = { 0x55, 0x8B, 0xEC, 0x51, 0x89, 0x4D, 0xFC, 0x8B, 0x45, 0xFC, 0xD9, 0x80, 0x74, 0x06, 0x00, 0x00,
+		0x8B, 0xE5, 0x5D, 0xC3 };
 	constexpr uintptr_t kReferenceCell = 0x40, kFormId = 0x0C, kCellFlags = 0x24;
 	constexpr uint8_t kCellHasWater = 0x02;
 	// A cell's and a world space's name for the player (TESFullName, char*, can be null), and the place of a cell outdoors in the grid,

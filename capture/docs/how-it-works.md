@@ -290,6 +290,19 @@ automated runs the test command `still turns|every` changes it in the running ga
 and give the shapes of a frame, those that stand still and those left out. `still list` writes the shapes that
 are drawn in every frame into the log, by reason and with the names of the nodes above them.
 
+## The weapon in the player's hands
+
+The game draws the weapon, the arms and the Pip-Boy with a field of view of their own, 55 degrees against 75 for the world. The
+runtime knows held objects by that difference. It keeps them out of walls, lights them for themselves, and never keeps them
+from one frame to the next as it does with a wall that stands still.
+
+A setting, a mod or the console command `fov` can make the two equal. The weapon then counted as part of the world: when the
+player started to walk or turned, a second weapon stayed behind for up to 10 frames. So `src/trace/fnv_held.cpp` replaces the
+engine's function that returns the weapon's field of view for drawing. When it is within 0.25 degrees of the world's, it returns
+the world's plus 0.25, which nobody can see. The player's own values do not change, so mods read what they have set.
+`FNV_PROXY_HELD_FOV=game` leaves it as it is, and so does another mod that has changed the same function. The log line starts
+with `FNV held objects:`.
+
 ## Light and fog cards
 
 The game's renderer has no light in the air and no glow around a lamp, so its models carry flat cards that imitate both: light
