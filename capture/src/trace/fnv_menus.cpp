@@ -9,8 +9,26 @@ namespace
 	using ScreenDraw = void(__thiscall*)(void* main);
 	ScreenDraw g_screen_draw;   // what the engine's call reached before the guard
 	bool g_ready, g_live;
+	IDirect3DDevice9* g_device;   // of the last frame
 
 	template <class T> T* at(const fnv::addr::Address& a) { return reinterpret_cast<T*>(a.address); }
+
+	// Nothing is on the Pip-Boy's screen until its menu is up. In the game the texture then happens to be black, but with a live world
+	// behind the Pip-Boy the pool hands out the texture that held the last frame's picture of that world.
+	void blank_empty_screen()
+	{
+		void* const screen = *at<void*>(fnv::addr::kPipBoyScreen);
+		const auto manager = *at<const uintptr_t>(fnv::addr::kInterfaceManager);
+		if (!g_live || !screen || !manager || *reinterpret_cast<const uint32_t*>(manager + fnv::addr::kPipBoyState) == fnv::addr::kPipBoyClosed) return;
+		if (reinterpret_cast<bool(__cdecl*)()>(fnv::addr::kIsMenuTopmost.address)()) return;
+		for (const unsigned menu : fnv::addr::kScreenMenus)
+			if (reinterpret_cast<void*(__cdecl*)(unsigned)>(fnv::addr::kMenuByClass.address)(menu)) return;
+		void* const group = reinterpret_cast<void*(__thiscall*)(void*)>(fnv::addr::kTextureGroup.address)(screen);
+		if (!group || !g_device) return;
+		reinterpret_cast<bool(__cdecl*)(int, void*)>(fnv::addr::kStartOffscreen.address)(0, group);
+		g_device->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_ARGB(255, 0, 0, 0), 1.0f, 0);
+		reinterpret_cast<void(__cdecl*)()>(fnv::addr::kStopOffscreen.address)();
+	}
 
 	// Stands in for the engine's call that draws the Pip-Boy's screen (thiscall without arguments). With the Pip-Boy up it
 	// waits for the interface's update, which needs the lock that this thread holds while it draws the picture behind the
@@ -20,6 +38,7 @@ namespace
 		const auto* lock = at<const volatile CRITICAL_SECTION>(fnv::addr::kInterfaceLock);
 		if (lock->OwningThread == reinterpret_cast<HANDLE>(static_cast<uintptr_t>(GetCurrentThreadId()))) return;
 		g_screen_draw(main);
+		blank_empty_screen();
 	}
 }
 
@@ -44,8 +63,9 @@ bool fnv::set_live_pipboy(bool live)
 	return g_live == live;
 }
 
-void fnv::ask_for_world_behind_pipboy()
+void fnv::ask_for_world_behind_pipboy(IDirect3DDevice9* device)
 {
+	g_device = device;
 	if (!g_live) return;
 	const auto manager = *at<const uintptr_t>(addr::kInterfaceManager);
 	if (!manager || *reinterpret_cast<const uint32_t*>(manager + addr::kPipBoyState) == addr::kPipBoyClosed) return;

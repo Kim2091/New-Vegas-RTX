@@ -432,6 +432,10 @@ interface's update, which needs that lock: the game stops for good. The call the
 its own thread holds the lock. The engine draws the screen again right after the picture. When another mod changed that call before, its
 target is called instead of the engine's. The log line starts with `FNV Pip-Boy:`.
 
+The texture with the Pip-Boy's screen comes from the engine's pool of textures and goes back there after each frame, and so does the picture
+behind the menus. While the arm is being raised, nothing draws into the screen's texture yet, so the screen showed the world of the frame
+before. `blank_empty_screen` makes it black in the frames in which 0x00871A50 leaves it alone, as it is in the game.
+
 ## The sun and the moon
 
 The ray traced sky has a sun and a moon of its own. Without help they stay where `rtx.conf` puts them, so 23:00 looks like

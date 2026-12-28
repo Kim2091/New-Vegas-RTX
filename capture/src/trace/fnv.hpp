@@ -215,7 +215,7 @@ namespace fnv
 	// menus do. keep_world_behind_pipboy once, next to apply_game_settings, ask_for_world_behind_pipboy at the end of a frame.
 	void keep_world_behind_pipboy(FILE* log);
 	bool set_live_pipboy(bool live);
-	void ask_for_world_behind_pipboy();
+	void ask_for_world_behind_pipboy(IDirect3DDevice9* device);
 
 	// For automated test runs only, with FNV_PROXY_COMMANDS=1: the game runs the lines of the file `path` as console
 	// commands, without its console being open, and the file is deleted. Call on the thread of the game's main loop. A

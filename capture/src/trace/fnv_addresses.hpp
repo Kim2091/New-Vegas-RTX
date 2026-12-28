@@ -172,6 +172,16 @@ namespace fnv::addr
 		"CRITICAL_SECTION. Held while the picture behind the menus is drawn (0x00871DC0), and needed by the interface's update." };
 	constexpr Address kPipBoyScreenCall { "call of the Pip-Boy screen's drawing", 0x008719F8, "1.4.0.525",
 		"E8 and a relative address, to 0x00871A50, which waits for the interface's update while the Pip-Boy is up." };
+	// The texture with the Pip-Boy's screen comes from the engine's pool in every frame. 0x00871A50 draws into it only when the open menu is
+	// the topmost one or one of three classes of menu exists, and leaves what the pool's last user drew in it otherwise.
+	constexpr Address kPipBoyScreen { "texture of the Pip-Boy's screen", 0x011DEC64, "1.4.0.525", "BSRenderedTexture*, 0 between frames" };
+	constexpr Address kIsMenuTopmost { "Interface::IsCurrentRenderedMenuTopmost", 0x00707B30, "1.4.0.525", "bool __cdecl(), only reads" };
+	constexpr Address kMenuByClass { "Tile::GetMenuByClass", 0x00A09030, "1.4.0.525", "void* __cdecl(unsigned class), only reads" };
+	constexpr unsigned kScreenMenus[] = { 1001, 1016, 1059 };
+	constexpr Address kTextureGroup { "BSRenderedTexture::GetGroup", 0x00B6B260, "1.4.0.525", "void* __thiscall(), the render targets of the texture" };
+	constexpr Address kStartOffscreen { "BSRenderedTexture::StartOffscreen", 0x00B6B8D0, "1.4.0.525",
+		"bool __cdecl(int clear, void* group). FORenderedMenu::Draw begins with it (0x007FBB7E)." };
+	constexpr Address kStopOffscreen { "end of drawing into a texture", 0x00B6B790, "1.4.0.525", "void __cdecl()" };
 	constexpr Address kPlayer { "PlayerCharacter*", 0x011DEA3C, "1.4.0.525",
 		"The player. Its cell is at +0x40, a form's id at +0x0C, a cell's flags at +0x24 (bit 0: indoors)." };
 	// The fields of view in degrees, and the function that returns the second one:
