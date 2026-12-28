@@ -6,6 +6,10 @@
 **Website and wiki: <https://kim2091.github.io/New-Vegas-RTX/>**: install
 guide, settings reference, troubleshooting, and guides for mod authors.
 
+> **2.0 is in public beta.** It is a new engine side with much wider mod support, in [`capture/`](capture/README.md).
+> The rest of this page describes 1.4.0, the stable version. Both are under
+> [Releases](https://github.com/Kim2091/New-Vegas-RTX/releases).
+
 New Vegas RTX makes Fallout: New Vegas render through
 [RTX Remix](https://github.com/NVIDIAGameWorks/rtx-remix), NVIDIA's path
 tracer for classic DirectX 9 games. This repository holds the two parts that

@@ -12,6 +12,8 @@ licences:
 | miniz 3.1.2 (Rich Geldreich, RAD Game Tools, Valve Software), the release's `miniz.c` / `miniz.h` unchanged | `deps/miniz` | MIT; one part of `miniz.c` is also released into the public domain (Unlicense) | `deps/miniz/LICENSE`, and the header of `deps/miniz/miniz.c` |
 | Tracy Profiler client (Bartosz Taudul), only with `build.bat --tracy` | `deps/tracy` | BSD 3-Clause | `deps/tracy/LICENSE` |
 | RTX Remix API headers (NVIDIA) | `deps/bridge_api` | MIT | header of each file |
+| miniz, for the 2.0 problem reporter | `capture/external/miniz` | MIT | `capture/external/miniz/LICENSE` |
+| RTX Remix API header (NVIDIA), for the 2.0 proxy | `capture/external/remix/remix_c.h` | MIT | header of the file |
 | Remix bridge settings template (NVIDIA bridge-remix) | `assets/.trex/bridge.conf` | MIT | [bridge-remix LICENSE](https://github.com/NVIDIAGameWorks/bridge-remix/blob/main/LICENSE) |
 | Menu icon from remix-comp-base (xoxor4d) | `assets/rtx_comp/textures/berry.png` | MIT | `LICENSE` |
 | DirectX SDK (June 2010) headers and import libraries (Microsoft) | not included: installed separately, found through `DXSDK_DIR` | Microsoft DirectX SDK licence terms | with the SDK |

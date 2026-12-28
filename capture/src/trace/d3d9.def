@@ -1,0 +1,17 @@
+LIBRARY d3d9
+EXPORTS
+    Direct3DCreate9
+    Direct3DCreate9Ex
+    D3DPERF_BeginEvent=s3_D3DPERF_BeginEvent
+    D3DPERF_EndEvent=s3_D3DPERF_EndEvent
+    D3DPERF_GetStatus=s3_D3DPERF_GetStatus
+    D3DPERF_QueryRepeatFrame=s3_D3DPERF_QueryRepeatFrame
+    D3DPERF_SetMarker=s3_D3DPERF_SetMarker
+    D3DPERF_SetOptions=s3_D3DPERF_SetOptions
+    D3DPERF_SetRegion=s3_D3DPERF_SetRegion
+    Direct3DShaderValidatorCreate9=s3_Direct3DShaderValidatorCreate9
+    DebugSetMute=s3_DebugSetMute
+    DebugSetLevel=s3_DebugSetLevel
+    PSGPError=s3_PSGPError
+    PSGPSampleTexture=s3_PSGPSampleTexture
+    Direct3D9EnableMaximizedWindowedModeShim=s3_Direct3D9EnableMaximizedWindowedModeShim

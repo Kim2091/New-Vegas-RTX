@@ -4,6 +4,10 @@ Newest release first. Each entry says what changed and why, and names its commit
 
 ## Unreleased
 
+### 2.0 Beta 1: the game draws, Remix Plus reads (2026-12-27)
+A new engine side beside the 1.x wrapper, in [`capture/`](capture/README.md). The game draws everything as usual, and Remix Plus places those draws by running the game's own vertex shaders. Nothing is recognised by texture, mesh or shader lists, so mods that change shaders, scopes, menus or the Pip-Boy work without special support. It needs no xNVSE plugin. The 1.x wrapper in `src/` is unchanged and stays the stable version.
+- Not carried over from 1.4.0: the path-traced scope and its editor (the game's own scopes and those of B42 Optics are used instead), `remix-comp.ini`, the light and emissive rule files, and the RemixFX screen effects (the game's own screen effects are kept).
+
 ### Fewer game-thread stalls while new ground loads (PR #8, by Momus Digital)
 Three waits on the game thread are gone or moved off it. In an A/B on 1.3.0, frames over 33 ms while streaming new ground went from 28.5 to 16.8 per run, and the 165-220 ms stalls per town tour from mesh hashing and water are gone. Steady FPS and load times are unchanged.
 - Statics: each candidate mesh is hashed in place with XXH3 under a read-only lock, instead of being copied out and run through the old 64-bit hash (a helper call per 8 bytes in this 32-bit build). A 160 KB mesh took 77 µs and now takes 5 µs. The same buffers are refused as before; replacement packs (`asset_keys`) are not affected.
