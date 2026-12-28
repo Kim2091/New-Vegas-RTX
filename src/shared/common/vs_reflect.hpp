@@ -127,7 +127,9 @@ namespace shared::common
 			d.vs_hash = hash;
 
 			ID3DXConstantTable* table = nullptr;
-			const HRESULT hr = D3DXGetShaderConstantTable(reinterpret_cast<const DWORD*>(bytecode), &table);
+			// The flag keeps constant handles valid for a table above 2 GB, see PsShaderClassifier::parse_samplers.
+			const HRESULT hr = D3DXGetShaderConstantTableEx(
+				reinterpret_cast<const DWORD*>(bytecode), D3DXCONSTTABLE_LARGEADDRESSAWARE, &table);
 			if (FAILED(hr) || !table) {
 				log("VSReflect", std::format("no constant table in VS 0x{:08X} (hr=0x{:08X}): no family by name",
 					hash, static_cast<unsigned>(hr)), LOG_TYPE::LOG_TYPE_WARN);

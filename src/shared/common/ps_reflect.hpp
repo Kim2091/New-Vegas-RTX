@@ -252,8 +252,10 @@ namespace shared::common
 			map.ps_hash = hash;
 
 			ID3DXConstantTable* table = nullptr;
-			HRESULT hr = D3DXGetShaderConstantTable(
-				reinterpret_cast<const DWORD*>(bytecode), &table);
+			// The game is large address aware. Without the flag D3DX tells a constant handle from a name string by the
+			// top address bit, so a table allocated above 2 GB makes GetConstantDesc read its handle as a string and crash.
+			HRESULT hr = D3DXGetShaderConstantTableEx(
+				reinterpret_cast<const DWORD*>(bytecode), D3DXCONSTTABLE_LARGEADDRESSAWARE, &table);
 			if (FAILED(hr) || !table) {
 				log("PSReflect",
 					std::format("PS 0x{:08X}: D3DXGetShaderConstantTable failed (hr=0x{:08X})",
