@@ -421,7 +421,9 @@ When the Pip-Boy opens, the game draws the world once into a texture and shows t
 world in the frame there is nothing to ray trace, and the arm, the housing and the screen would come from the game's own drawing.
 
 `fnv::keep_world_behind_pipboy` therefore keeps the byte set that asks for that picture (0x011D890A) while the Pip-Boy's state
-(`InterfaceManager` + 0x4BC) is anything but closed, so the engine draws the world in every frame. New Vegas RTX 1.4.0 does the same.
+(`InterfaceManager` + 0x4BC) is anything but closed and the game is in menu mode (0x00702360), so the engine draws the world in every
+frame. The second condition matters: while the arm is being raised, or when a mod or `closeallmenus` closes the menu and leaves the state
+behind, the engine draws the world itself. It would then draw it twice, and the second drawing goes over the ray traced picture.
 The other menus keep the saved picture, and `FNV_PROXY_PIPBOY=saved` keeps it behind the Pip-Boy too. The runtime needs
 `rtx.worldSpaceCapture.objectsOverLivePicture`.
 

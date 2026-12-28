@@ -48,6 +48,7 @@ void fnv::ask_for_world_behind_pipboy()
 {
 	if (!g_live) return;
 	const auto manager = *at<const uintptr_t>(addr::kInterfaceManager);
-	if (manager && *reinterpret_cast<const uint32_t*>(manager + addr::kPipBoyState) != addr::kPipBoyClosed)
-		*at<unsigned char>(addr::kMenuBackgroundWanted) = 1;
+	if (!manager || *reinterpret_cast<const uint32_t*>(manager + addr::kPipBoyState) == addr::kPipBoyClosed) return;
+	// Outside of menus the engine draws the world itself, and would then draw it a second time over the ray traced picture.
+	if (reinterpret_cast<bool(__cdecl*)()>(addr::kIsInMenuMode.address)()) *at<unsigned char>(addr::kMenuBackgroundWanted) = 1;
 }

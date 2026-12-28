@@ -166,6 +166,8 @@ namespace fnv::addr
 	constexpr Address kInterfaceManager { "InterfaceManager*", 0x011D8A80, "1.4.0.525", "" };
 	constexpr uintptr_t kPipBoyState = 0x4BC;
 	constexpr uint32_t kPipBoyClosed = 0;
+	// Main::Swap shows the picture behind the menus only while this is true, and draws the world otherwise.
+	constexpr Address kIsInMenuMode { "Interface::IsInMenuMode", 0x00702360, "1.4.0.525", "bool __cdecl(), only reads" };
 	constexpr Address kInterfaceLock { "the interface's lock", 0x011F3330, "1.4.0.525",
 		"CRITICAL_SECTION. Held while the picture behind the menus is drawn (0x00871DC0), and needed by the interface's update." };
 	constexpr Address kPipBoyScreenCall { "call of the Pip-Boy screen's drawing", 0x008719F8, "1.4.0.525",
