@@ -4,6 +4,12 @@ Newest release first. Each entry says what changed and why, and names its commit
 
 ## Unreleased
 
+### Fixed: Print Screen also saved a black picture (2026-12-28)
+Beta 1 kept the game's own screenshot function, which wrote a black `ScreenShot<n>.bmp` next to the game on every press. It is off again, as in 1.4.0, and Print Screen saves only Remix Plus's PNG in the `Screenshots` folder. `client.enableBackbufferCapture` is on in `.trex/bridge.conf`, so mods that read the finished picture get it. That needs the bridge built with the matching fix.
+
+### Fixed: a second weapon that lagged behind (2026-12-28)
+With the same field of view for the weapon and the world, from a setting, a mod or the `fov` command, a copy of the weapon stayed behind for a few frames whenever the player started to walk or turned. The renderer knows held objects by their own field of view, so the two are now always drawn at least a quarter of a degree apart.
+
 ### 2.0 Beta 1: the game draws, Remix Plus reads (2026-12-27)
 A new engine side beside the 1.x wrapper, in [`capture/`](capture/README.md). The game draws everything as usual, and Remix Plus places those draws by running the game's own vertex shaders. Nothing is recognised by texture, mesh or shader lists, so mods that change shaders, scopes, menus or the Pip-Boy work without special support. It needs no xNVSE plugin. The 1.x wrapper in `src/` is unchanged and stays the stable version.
 - New models and textures come with the package as a Remix mod (`rtx-remix/mods/NewVegasRTX`): fences, power poles, rocks, desert plants, grass, ground and the buildings of Goodsprings. The package has two files per install type because of them, 1-Main and 2-Textures. Enable All Enhanced Assets in the menu switches them off.

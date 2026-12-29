@@ -290,6 +290,28 @@ automated runs the test command `still turns|every` changes it in the running ga
 and give the shapes of a frame, those that stand still and those left out. `still list` writes the shapes that
 are drawn in every frame into the log, by reason and with the names of the nodes above them.
 
+## Screenshots
+
+Remix Plus saves a PNG to the `Screenshots` folder when Print Screen is pressed. The game has a function of its own on the same key,
+which writes `ScreenShot<n>.bmp` next to the game. `src/trace/fnv_screenshot.cpp` takes that call out, as 1.4.0 did, so one press
+gives one picture. A mod that has put its own function there keeps it. `FNV_PROXY_SCREENSHOT=game` keeps both. The log line starts
+with `FNV screenshots:`.
+
+Mods can still read the finished picture from the back buffer: `client.enableBackbufferCapture` is on in `.trex/bridge.conf`.
+
+## The weapon in the player's hands
+
+The game draws the weapon, the arms and the Pip-Boy with a field of view of their own, 55 degrees against 75 for the world. The
+runtime knows held objects by that difference. It keeps them out of walls, lights them for themselves, and never keeps them
+from one frame to the next as it does with a wall that stands still.
+
+A setting, a mod or the console command `fov` can make the two equal. The weapon then counted as part of the world: when the
+player started to walk or turned, a second weapon stayed behind for up to 10 frames. So `src/trace/fnv_held.cpp` replaces the
+engine's function that returns the weapon's field of view for drawing. When it is within 0.25 degrees of the world's, it returns
+the world's plus 0.25, which nobody can see. The player's own values do not change, so mods read what they have set.
+`FNV_PROXY_HELD_FOV=game` leaves it as it is, and so does another mod that has changed the same function. The log line starts
+with `FNV held objects:`.
+
 ## Light and fog cards
 
 The game's renderer has no light in the air and no glow around a lamp, so its models carry flat cards that imitate both: light
@@ -399,7 +421,9 @@ When the Pip-Boy opens, the game draws the world once into a texture and shows t
 world in the frame there is nothing to ray trace, and the arm, the housing and the screen would come from the game's own drawing.
 
 `fnv::keep_world_behind_pipboy` therefore keeps the byte set that asks for that picture (0x011D890A) while the Pip-Boy's state
-(`InterfaceManager` + 0x4BC) is anything but closed, so the engine draws the world in every frame. New Vegas RTX 1.4.0 does the same.
+(`InterfaceManager` + 0x4BC) is anything but closed and the game is in menu mode (0x00702360), so the engine draws the world in every
+frame. The second condition matters: while the arm is being raised, or when a mod or `closeallmenus` closes the menu and leaves the state
+behind, the engine draws the world itself. It would then draw it twice, and the second drawing goes over the ray traced picture.
 The other menus keep the saved picture, and `FNV_PROXY_PIPBOY=saved` keeps it behind the Pip-Boy too. The runtime needs
 `rtx.worldSpaceCapture.objectsOverLivePicture`.
 
@@ -407,6 +431,10 @@ The engine holds the interface's lock while it draws the picture, and its call a
 interface's update, which needs that lock: the game stops for good. The call therefore goes to a function that leaves the screen out while
 its own thread holds the lock. The engine draws the screen again right after the picture. When another mod changed that call before, its
 target is called instead of the engine's. The log line starts with `FNV Pip-Boy:`.
+
+The texture with the Pip-Boy's screen comes from the engine's pool of textures and goes back there after each frame, and so does the picture
+behind the menus. While the arm is being raised, nothing draws into the screen's texture yet, so the screen showed the world of the frame
+before. `blank_empty_screen` makes it black in the frames in which 0x00871A50 leaves it alone, as it is in the game.
 
 ## The sun and the moon
 
@@ -666,6 +694,8 @@ them, so they are captured again whenever any constant changes.
   opens. Each draw names its pixel shader by the hash that `tools/fnv/shader_hashes.py` prints.
 - `turn <degrees> <n>` in the command file turns the player by the same angle in each of the next n frames, so that every frame of
   a recorded turn has a known view, whatever the frame rate is.
+- `gamescreenshot` runs the game's own screenshot function and saves `FalloutNV_trace_screenshot.bmp`.
+- `savepicture` takes the picture of a save, without a save, as `FalloutNV_trace_savepicture.bmp`.
 - `unattended` in the command file marks the game's tips as seen and turns the idle camera off, so that neither gets into the
   pictures of an automated run. Send it once after a game is loaded.
 - `interface on|off`, `god on|off`, `ai on|off` and `collision on|off` set what the console's `tm`, `tgm`, `tai` and `tcl` only
