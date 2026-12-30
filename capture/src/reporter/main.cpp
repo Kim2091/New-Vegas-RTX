@@ -184,7 +184,15 @@ namespace
 		const wchar_t* heading;  // of the window, or null for none
 	};
 
-	Ending how_it_ended(const Game& game, const Seen& seen, DWORD code)
+	// Crash Logger takes a crash before this program hears of it, writes its own log and ends the game with exit code 0.
+	std::string crash_logger_file(const std::vector<Entry>& logs)
+	{
+		for (const Entry& e : logs)
+			if (e.name.starts_with("crash-logs/") && e.data.find("Exception: EXCEPTION_") != std::string::npos) return e.name;
+		return {};
+	}
+
+	Ending how_it_ended(const Game& game, const Seen& seen, DWORD code, const std::string& other_log)
 	{
 		const bool closing = game.session->quitting != 0, exited = game.session->exited != 0;
 		// -1 is what PowerShell's Stop-Process and other programs that end the game leave behind.
@@ -196,6 +204,7 @@ namespace
 			if (closing) return { "It crashed while it was closing: see " + seen.last_crash, nullptr };
 			return { "It crashed: see " + seen.last_crash, L"New Vegas RTX crashed." };
 		}
+		if (!seen.crashed && !closing && !other_log.empty()) return { "It crashed: see " + other_log, L"New Vegas RTX crashed." };
 		if (seen.hung) return { "It no longer responded and was ended", L"New Vegas RTX stopped responding." };
 		if (!exception && (closing || !code)) return { seen.crashed ? "It was closed normally, after a crash that another mod caught: see " + seen.last_crash : "It was closed normally", nullptr };
 		if (closing) return { "It crashed while it was closing, too suddenly for a crash report", nullptr };
@@ -259,7 +268,7 @@ namespace
 		add_remix_logs(logs, game);
 		add_settings(logs, game);
 
-		const Ending ending = how_it_ended(game, seen, code);
+		const Ending ending = how_it_ended(game, seen, code, crash_logger_file(logs));
 		std::vector<Entry> zip { { "session.txt", session_text(game, seen, ending, code, ended, system), ended }, { "loadorder.txt", load_order(game), ended } };
 		zip.insert(zip.end(), std::make_move_iterator(logs.begin()), std::make_move_iterator(logs.end()));
 		const auto names = user_names();

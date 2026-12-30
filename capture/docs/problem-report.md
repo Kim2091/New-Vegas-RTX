@@ -43,6 +43,7 @@ The ten newest zips stay. Older ones are deleted, but only files that are named 
   Crash Logger's or the game's own. The handler tells the reporter which thread crashed and waits for it, 20 seconds at most. The
   reporter reads the game's memory from outside and writes the text and the minidump. The game itself needs no memory for that, and
   often has none left. Then the handler that was there before runs as usual. When it brings the game back, the session goes on.
+  Crash Logger can also take a crash first and end the game with exit code 0. Then its own log of the session says that it was a crash.
 - **A hang**: no frame for 60 seconds, with the game in front, and neither on its loading screen nor in a debugger. The reporter writes
   a minidump. When the frames come again, `session.txt` says so. The first start of the game, which compiles shaders, can look like a
   hang. That costs nothing but a small file.
