@@ -4,6 +4,9 @@ Newest release first. Each entry says what changed and why, and names its commit
 
 ## Unreleased
 
+### Fixed: hair, weapon and Pip-Boy lagged behind at the first step (2026-12-30)
+In Beta 1 and 2 a second copy of what a person wears or holds hung in the air for a few frames when they started to walk. While they stood still, these parts were drawn only every few frames like a wall, and the renderer could not follow them when they moved. They are drawn in every frame now. Needs the Remix Plus build of the same release.
+
 ### Fixed: Print Screen also saved a black picture (2026-12-28)
 Beta 1 kept the game's own screenshot function, which wrote a black `ScreenShot<n>.bmp` next to the game on every press. It is off again, as in 1.4.0, and Print Screen saves only Remix Plus's PNG in the `Screenshots` folder. `client.enableBackbufferCapture` is on in `.trex/bridge.conf`, so mods that read the finished picture get it. That needs the bridge built with the matching fix.
 
