@@ -17,6 +17,7 @@ ALWAYS = LOGS | CONFIG | {"session.txt", "loadorder.txt", "VERSION.txt"}
 # How the game ends: the exit code, the sentence in session.txt, the window's heading (None: no window), the kinds of files that come on top.
 CASES = {
     "quit": (0, "closed normally", None, ()),
+    "cleared": (0, "closed normally", None, ()),
     "crash": (0xC0000005, "It crashed: see crash-", "New Vegas RTX crashed.", ("crash-.txt", "crash-.dmp")),
     "crash-thread": (0xC0000005, "It crashed: see crash-", "New Vegas RTX crashed.", ("crash-.txt", "crash-.dmp")),
     "crash-thrown": (0xE06D7363, "It crashed: see crash-", "New Vegas RTX crashed.", ("crash-.txt", "crash-.dmp")),
@@ -78,10 +79,11 @@ def run(case):
     folder = f"{WORK}/{case}"
     print(f"{case}")
     make_game(folder)
+    if case == "cleared": put(folder + "/d3d9.dll", "stands for the proxy", 5000)
     ended, said = wine(folder + "/report_testgame.exe", case)
     check(ended == code & 0xFF, f"the game ended with {code:x}")
     check("made by process" in said, "the reporter was started")
-    if case not in ("quit", "caught", "pause", "loading", "behind", "hang", "killed", "error", "failfast"):
+    if case not in ("quit", "cleared", "caught", "pause", "loading", "behind", "hang", "killed", "error", "failfast"):
         check(os.path.exists(folder + "/other-handler.log"), "the other mod's crash handler ran too")
     if heading:
         window = wine(folder + "/report_testgame.exe", "--window")[1]
@@ -125,6 +127,11 @@ def run(case):
             else: check("writing address 00000000" in text and "Address: " in text and "report_testgame.exe+0x" in text and frames >= (3 if case == "crash" else 1),
                         f"{n} names the fault and {frames} places in the game")
             check(re.search(r"\d+ MB left, the largest free piece has \d+ MB", text) is not None, "and the addresses left")
+    if case == "cleared":
+        check(not os.path.exists(folder + "/rtx.conf") and not os.path.exists(folder + "/rtx-remix/logs/remix-dxvk.log"), "the mod manager took its files away")
+        check(b"[rtx.conf]" in files["config/rtx.conf"] and b"a line with" in files["remix-dxvk.log"], "the settings and the renderer's log are there all the same")
+        check(b"the renderer's last line" in files["bridge64.log"], "a log that stayed has the lines that came later")
+        check("d3d9.dll: 20 bytes" in session, "the installed files are those the game ran with")
     if case == "quit":
         long = files["long.log"]
         check(len(long) < 33 << 20 and long.startswith(b"the first line") and b"bytes are left out here" in long and b"the last line" in long[-200:], f"of a log of 40 MB the beginning and the end are there, {len(long)} bytes")

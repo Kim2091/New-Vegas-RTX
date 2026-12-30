@@ -213,19 +213,20 @@ namespace
 		return { "It was ended from outside, for example with the Task Manager", L"New Vegas RTX closed unexpectedly." };
 	}
 
-	std::string version(const Game& game)
+	std::string version(const std::vector<Entry>& files)
 	{
 		// The first line of VERSION.txt: "New Vegas RTX, <version>. ..."
-		std::string line = whole_file(game.folder + L"VERSION.txt");
+		const auto file = std::find_if(files.begin(), files.end(), [](const Entry& e) { return e.name == "VERSION.txt"; });
+		std::string line = file == files.end() ? std::string() : file->data;
 		line.resize((std::min)(line.find_first_of("\r\n"), line.size()));
 		return line.empty() ? "unknown, there is no VERSION.txt" : line;
 	}
 
-	std::string session_text(const Game& game, const Seen& seen, const Ending& ending, DWORD code, uint64_t ended, const std::string& system)
+	std::string session_text(const Game& game, const Seen& seen, const Ending& ending, DWORD code, uint64_t ended, const std::string& system, const std::string& installed, const std::vector<Entry>& files)
 	{
 		const auto& s = *game.session;
 		const uint64_t seconds = (ended - game.created) / 10000000;
-		std::string out = "New Vegas RTX problem report\n\nVersion: " + version(game);
+		std::string out = "New Vegas RTX problem report\n\nVersion: " + version(files);
 		out += "\nHow the game ended: " + ending.text + "\nExit code: " + (code > 0xFFFF ? exception_name(code) : std::to_string(code));
 		out += "\nStart: " + local_time(game.created) + "\nEnd: " + local_time(ended) + format(" (after %llu min %llu s)", seconds / 60, seconds % 60);
 		out += format("\nFrames: %u", s.frames) + (seen.last_frame ? ", the last one at " + local_time(seen.last_frame) : "");
@@ -238,7 +239,7 @@ namespace
 		if (seen.looked) out += format("The game's own address space: %u of %u MB in use, the largest free piece has %u MB, seen at ", game.addresses.used,
 			game.addresses.total, game.addresses.largest_free) + local_time(seen.looked) + "\n";
 		out += format("Mod Organizer 2's virtual file system: %s\n", GetModuleHandleW(L"usvfs_x86.dll") ? "yes" : "no");
-		return out + "\nInstalled files:\n" + installed_files(game);
+		return out + "\nInstalled files:\n" + installed;
 	}
 
 	int run()
@@ -254,7 +255,9 @@ namespace
 		}
 		CreateDirectoryW((game.folder + L"rtx-remix").c_str(), nullptr);
 		CreateDirectoryW(game.logs.c_str(), nullptr);
-		const std::string system = system_facts();
+		const std::string system = system_facts(), installed = installed_files(game);
+		std::vector<Entry> logs, settings, remix;
+		add_settings(settings, game);
 		Seen seen;
 		watch(game, seen, crash, done);
 
@@ -262,14 +265,22 @@ namespace
 		GetExitCodeProcess(game.process, &code);
 		const uint64_t ended = now();
 		// The game's logs first, before a new start of the game can empty them.
-		std::vector<Entry> logs;
 		add_game_logs(logs, game);
+		// Mod Organizer 2's Root Builder can take its files out of the game's folder while the renderer still closes.
+		const auto look = [&] {
+			std::vector<Entry> set, log;
+			add_settings(set, game);
+			take_newer(settings, std::move(set));
+			add_remix_logs(log, game);
+			take_newer(remix, std::move(log));
+		};
+		look();
 		wait_for_renderer(game);
-		add_remix_logs(logs, game);
-		add_settings(logs, game);
+		look();
+		for (auto* more : { &remix, &settings }) logs.insert(logs.end(), std::make_move_iterator(more->begin()), std::make_move_iterator(more->end()));
 
 		const Ending ending = how_it_ended(game, seen, code, crash_logger_file(logs));
-		std::vector<Entry> zip { { "session.txt", session_text(game, seen, ending, code, ended, system), ended }, { "loadorder.txt", load_order(game), ended } };
+		std::vector<Entry> zip { { "session.txt", session_text(game, seen, ending, code, ended, system, installed, logs), ended }, { "loadorder.txt", load_order(game), ended } };
 		zip.insert(zip.end(), std::make_move_iterator(logs.begin()), std::make_move_iterator(logs.end()));
 		const auto names = user_names();
 		for (Entry& e : zip)

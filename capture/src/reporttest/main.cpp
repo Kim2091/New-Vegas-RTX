@@ -97,6 +97,19 @@ namespace
 	}
 }
 
+// Passes for a mod manager that takes its files out of the game's folder while the renderer still closes.
+static int clear_after(DWORD pid)
+{
+	const HANDLE game = OpenProcess(SYNCHRONIZE, FALSE, pid);
+	WaitForSingleObject(game, 60000);
+	Sleep(3000);
+	for (const wchar_t* name : { L"d3d9.dll", L"rtx.conf", L"user.conf", L"dxvk.conf", L"VERSION.txt", L"rtx-remix\\logs\\remix-dxvk.log", L"rtx-remix\\logs\\bridge32.log" })
+		DeleteFileW((g_folder + name).c_str());
+	// The renderer's last line, which only the later look can find.
+	if (FILE* f = _wfopen((g_folder + L"rtx-remix\\logs\\bridge64.log").c_str(), L"ab")) { fputs("the renderer's last line\r\n", f); fclose(f); }
+	return 0;
+}
+
 int main(int count, char** words)
 {
 	const std::string how = count > 1 ? words[1] : "quit";
@@ -110,6 +123,7 @@ int main(int count, char** words)
 	g_folder = path;
 	g_folder.resize(g_folder.find_last_of(L'\\') + 1);
 	SetCurrentDirectoryW(g_folder.c_str());
+	if (how == "--clear") return clear_after(strtoul(words[2], nullptr, 10));
 
 	WNDCLASSW kind {};
 	kind.lpfnWndProc = DefWindowProcW;
@@ -153,6 +167,14 @@ int main(int count, char** words)
 	game.quitting = [] { return g_quit; };
 	game.hang_seconds = 4;
 	if (report::wanted()) report::start(game, stdout);
+
+	if (how == "cleared")
+	{
+		std::wstring line = L"\"" + g_folder + L"report_testgame.exe\" --clear " + std::to_wstring(GetCurrentProcessId());
+		STARTUPINFOW start { sizeof start };
+		PROCESS_INFORMATION child {};
+		CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &start, &child);
+	}
 
 	// Time for the reporter to look at the game once.
 	frames(200);
