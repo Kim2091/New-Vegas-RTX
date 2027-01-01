@@ -266,6 +266,9 @@ those of the last frame, and any change draws it at once and starts the count an
 unlit shader take turns. In every frame are drawn:
 
 - people, creatures and everything else with a skin, and shapes with an animation on themselves or on a property,
+- what people and creatures wear or hold, such as hair, hats, weapons and the Pip-Boy, also while they stand still. The runtime
+  only knows such a part again when its owner starts to walk if it was drawn in the frame before. Otherwise a second copy hung in
+  the air for a moment,
 - see-through shapes, decals, refracting shapes, hair, water, trees, grass, the ground and the distant land. Unlit shapes that fade
   when seen from the side, such as the crowns of the aspens in Jacobstown, are see-through to the engine also when their model does
   not say so,
