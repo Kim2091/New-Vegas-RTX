@@ -166,18 +166,43 @@ namespace fnv::addr
 	constexpr Address kInterfaceManager { "InterfaceManager*", 0x011D8A80, "1.4.0.525", "" };
 	constexpr uintptr_t kPipBoyState = 0x4BC;
 	constexpr uint32_t kPipBoyClosed = 0;
+	// Main::Swap shows the picture behind the menus only while this is true, and draws the world otherwise.
+	constexpr Address kIsInMenuMode { "Interface::IsInMenuMode", 0x00702360, "1.4.0.525", "bool __cdecl(), only reads" };
 	constexpr Address kInterfaceLock { "the interface's lock", 0x011F3330, "1.4.0.525",
 		"CRITICAL_SECTION. Held while the picture behind the menus is drawn (0x00871DC0), and needed by the interface's update." };
 	constexpr Address kPipBoyScreenCall { "call of the Pip-Boy screen's drawing", 0x008719F8, "1.4.0.525",
 		"E8 and a relative address, to 0x00871A50, which waits for the interface's update while the Pip-Boy is up." };
+	// The texture with the Pip-Boy's screen comes from the engine's pool in every frame. 0x00871A50 draws into it only when the open menu is
+	// the topmost one or one of three classes of menu exists, and leaves what the pool's last user drew in it otherwise.
+	constexpr Address kPipBoyScreen { "texture of the Pip-Boy's screen", 0x011DEC64, "1.4.0.525", "BSRenderedTexture*, 0 between frames" };
+	constexpr Address kIsMenuTopmost { "Interface::IsCurrentRenderedMenuTopmost", 0x00707B30, "1.4.0.525", "bool __cdecl(), only reads" };
+	constexpr Address kMenuByClass { "Tile::GetMenuByClass", 0x00A09030, "1.4.0.525", "void* __cdecl(unsigned class), only reads" };
+	constexpr unsigned kScreenMenus[] = { 1001, 1016, 1059 };
+	constexpr Address kTextureGroup { "BSRenderedTexture::GetGroup", 0x00B6B260, "1.4.0.525", "void* __thiscall(), the render targets of the texture" };
+	constexpr Address kStartOffscreen { "BSRenderedTexture::StartOffscreen", 0x00B6B8D0, "1.4.0.525",
+		"bool __cdecl(int clear, void* group). FORenderedMenu::Draw begins with it (0x007FBB7E)." };
+	constexpr Address kStopOffscreen { "end of drawing into a texture", 0x00B6B790, "1.4.0.525", "void __cdecl()" };
 	constexpr Address kPlayer { "PlayerCharacter*", 0x011DEA3C, "1.4.0.525",
 		"The player. Its cell is at +0x40, a form's id at +0x0C, a cell's flags at +0x24 (bit 0: indoors)." };
+	// The fields of view in degrees, and the function that returns the second one:
+	// push ebp; mov ebp,esp; push ecx; mov [ebp-4],ecx; mov eax,[ebp-4]; fld [eax+0x674]; mov esp,ebp; pop ebp; ret.
+	constexpr uintptr_t kPlayerWorldFov = 0x670, kPlayerHeldFov = 0x674;
+	constexpr Address kHeldFov { "PlayerCharacter::Get1stPersonFOV", 0x00874900, "1.4.0.525",
+		"thiscall, returns a float. Its eight callers, 0x008747D3 to 0x00875F03, all draw the world or the weapon." };
+	constexpr unsigned char kHeldFovCode[] = { 0x55, 0x8B, 0xEC, 0x51, 0x89, 0x4D, 0xFC, 0x8B, 0x45, 0xFC, 0xD9, 0x80, 0x74, 0x06, 0x00, 0x00,
+		0x8B, 0xE5, 0x5D, 0xC3 };
 	constexpr uintptr_t kReferenceCell = 0x40, kFormId = 0x0C, kCellFlags = 0x24;
 	constexpr uint8_t kCellHasWater = 0x02;
 	// A cell's and a world space's name for the player (TESFullName, char*, can be null), and the place of a cell outdoors in the grid,
 	// a pointer to two int32_t. Checked in the game by New Vegas RTX 1.4.0 (nvse_plugin/src/engine.hpp).
 	constexpr uintptr_t kPlaceName = 0x1C, kCellGridPlace = 0x48;
 	constexpr uint8_t kCellLikeOutdoors = 0x80;  // a room with the weather and light of the outdoors, such as a walled yard
+	constexpr Address kSaveScreenshot { "ScreenShot::TakeScreenShot", 0x00878860, "1.4.0.525",
+		"cdecl(const char* path). Saves the back buffer as a bmp file, as the Print Screen key does. No path: ScreenShot<n>.bmp." };
+	constexpr Address kScreenshotKeyCall { "call of the screenshot for the Print Screen key", 0x00870545, "1.4.0.525",
+		"The only call of TakeScreenShot, in the main loop after the interface is drawn." };
+	constexpr Address kTakeSavePicture { "ScreenShot::TakeSaveGameScreenShot", 0x00878F60, "1.4.0.525",
+		"cdecl(int* width, int* height, const char* path), returns NiPixelData*. Draws the world once more for the picture in a save. A path also writes it as a bmp file." };
 	constexpr Address kNoMessageBoxes { "MessageMenu::DisableMessageMenu", 0x007AA6B0, "1.4.0.525",
 		"cdecl(bool). True closes the open message box and holds back further ones, false shows those held back." };
 	constexpr uintptr_t kReferencePlace = 0x30;  // 3 floats: the reference's place in the world, the last one is the height

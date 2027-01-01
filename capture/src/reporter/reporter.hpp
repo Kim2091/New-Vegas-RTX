@@ -59,6 +59,8 @@ namespace reporter
 	void add_game_logs(std::vector<Entry>& zip, const Game& game);
 	void add_remix_logs(std::vector<Entry>& zip, const Game& game);
 	void add_settings(std::vector<Entry>& zip, const Game& game);
+	// Entries of `newer` replace those of the same name, except by nothing.
+	void take_newer(std::vector<Entry>& zip, std::vector<Entry> newer);
 	std::string load_order(const Game& game);
 	std::string system_facts();
 	std::string installed_files(const Game& game);

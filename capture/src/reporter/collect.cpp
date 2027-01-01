@@ -151,6 +151,16 @@ void reporter::add_settings(std::vector<Entry>& zip, const Game& game)
 	if (!ini_folder.empty()) add(ini_folder + L"FalloutCustom.ini", "config/");
 }
 
+void reporter::take_newer(std::vector<Entry>& zip, std::vector<Entry> newer)
+{
+	for (Entry& e : newer)
+	{
+		const auto old = std::find_if(zip.begin(), zip.end(), [&](const Entry& o) { return _stricmp(o.name.c_str(), e.name.c_str()) == 0; });
+		if (old == zip.end()) zip.push_back(std::move(e));
+		else if (!e.data.empty()) *old = std::move(e);
+	}
+}
+
 std::string reporter::load_order(const Game& game)
 {
 	std::string plugins = utf8(const_cast<const char*>(game.session->plugins)), from = "as the game loaded them";

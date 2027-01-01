@@ -427,11 +427,11 @@ namespace
 
 	// ---------------------------------------------------------------- device hooks
 	// What the engine side does once per frame, whether draw calls are watched or not.
-	void follow_game()
+	void follow_game(IDirect3DDevice9* device)
 	{
 		fnv::forget_drawn_shape();
 		fnv::run_frame_commands();
-		fnv::ask_for_world_behind_pipboy();
+		fnv::ask_for_world_behind_pipboy(device);
 		// The bridge has its connection up by then.
 		if (g_frame == 120)
 		{
@@ -445,14 +445,14 @@ namespace
 		fnv::follow_player_settings();
 	}
 
-	void end_frame()
+	void end_frame(IDirect3DDevice9* device)
 	{
 		std::lock_guard lock(g_mtx);
 		g_frame++;
 		if (g_frame == 1) fnv::give_back_hdr_setting();
 		if (!g_watch)
 		{
-			follow_game();
+			follow_game(device);
 			if (std::exchange(g_dump_frames, 0u))
 			{
 				logf("No dump: draw calls are watched only with FNV_PROXY_TRACE=1\n");
@@ -476,7 +476,7 @@ namespace
 		// A file named <trace name>_dump.trigger next to the exe asks for a dump too (checked every 30 frames).
 		if (g_frame % 30 == 0 && DeleteFileW(g_trigger_path.c_str())) g_dump_frames = 1;
 		if (g_frame % 30 == 0) read_skip_list();
-		follow_game();
+		follow_game(device);
 		if (!g_dump_frames) g_dump_lines = 0;
 		else
 		{
@@ -494,7 +494,7 @@ namespace
 	HRESULT STDMETHODCALLTYPE hk_Present(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND c, const RGNDATA* e)
 	{
 		g_frame_times.before_present();
-		end_frame();
+		end_frame(d);
 		fnv::send_lights(d);
 		const HRESULT hr = ORIG(d, Present)(d, a, b, c, e);
 		g_frame_times.after_present();
@@ -504,7 +504,7 @@ namespace
 	HRESULT STDMETHODCALLTYPE hk_PresentEx(IDirect3DDevice9Ex* d, const RECT* a, const RECT* b, HWND c, const RGNDATA* e, DWORD flags)
 	{
 		g_frame_times.before_present();
-		end_frame();
+		end_frame(reinterpret_cast<IDirect3DDevice9*>(d));
 		fnv::send_lights(reinterpret_cast<IDirect3DDevice9*>(d));
 		const HRESULT hr = ORIG(d, PresentEx)(d, a, b, c, e, flags);
 		g_frame_times.after_present();
@@ -1003,6 +1003,8 @@ static void prepare_game()
 	fnv::leave_out_cards(g_log);
 	fnv::find_shut_in_lamps(g_log);
 	fnv::draw_still_shapes_in_turns(g_log);
+	fnv::tell_held_objects_apart(g_log);
+	fnv::leave_screenshots_to_remix(g_log);
 	fnv::hand_over_glow(g_log);
 	fnv::keep_whites(g_log);
 	fnv::grade_by_menu(g_log);

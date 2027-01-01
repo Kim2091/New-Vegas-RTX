@@ -155,6 +155,14 @@ namespace fnv
 	// Puts ours into a call of the engine. next: what the call called, which may be another mod's function.
 	bool replace_call(const addr::Address& call, void* ours, void** next);
 
+	// The runtime tells the weapon and the arms from the world by their field of view, so it is never the same (fnv_held.cpp).
+	// FNV_PROXY_HELD_FOV=game leaves it as it is. tell_held_objects_apart once, next to apply_game_settings.
+	void tell_held_objects_apart(FILE* log);
+
+	// Print Screen saves only the renderer's screenshot, not the game's bmp file too (fnv_screenshot.cpp). FNV_PROXY_SCREENSHOT=game
+	// keeps both. Once, next to apply_game_settings.
+	void leave_screenshots_to_remix(FILE* log);
+
 	// Flat cards that imitate light and fog are not drawn (fnv_cards.cpp): the path tracer makes both itself, as in New Vegas
 	// RTX 1.4.0. FNV_PROXY_CARDS=keep draws them all, "light" keeps the fog cards. leave_out_cards once, after
 	// draw_whole_rooms. set_cards changes it in the running game and returns false for an unknown word.
@@ -207,7 +215,7 @@ namespace fnv
 	// menus do. keep_world_behind_pipboy once, next to apply_game_settings, ask_for_world_behind_pipboy at the end of a frame.
 	void keep_world_behind_pipboy(FILE* log);
 	bool set_live_pipboy(bool live);
-	void ask_for_world_behind_pipboy();
+	void ask_for_world_behind_pipboy(IDirect3DDevice9* device);
 
 	// For automated test runs only, with FNV_PROXY_COMMANDS=1: the game runs the lines of the file `path` as console
 	// commands, without its console being open, and the file is deleted. Call on the thread of the game's main loop. A

@@ -97,6 +97,16 @@ namespace
 		return pointer(shader) ? hash_of(shader + kShaderFade, shader + kShaderFade, hash) : hash;
 	}
 
+	// Whether the shape hangs below a bone of a person or a creature, as hair, weapons, hats and the Pip-Boy do. Its owner starts
+	// to move farther in a frame than the runtime follows a still shape, and then the runtime needs the shape's draw of the frame
+	// before to know it again. The bones of the game's skeletons are named "Bip01 ...".
+	bool worn_or_held(uintptr_t object)
+	{
+		for (unsigned depth = 0; depth < kMostParents && pointer(object); ++depth, object = read<uintptr_t>(object + kNodeParent))
+			if (const uintptr_t name = read<uintptr_t>(object + kObjectName); name >= 0x10000 && !std::strncmp(reinterpret_cast<const char*>(name), "Bip01", 5)) return true;
+		return false;
+	}
+
 	// Why a shape is drawn in every frame, or null. Only solid shapes take turns, with nothing that changes their look or their
 	// shape from frame to frame: no animation on the shape or on one of its properties, and no fade. The runtime does not keep a
 	// see-through shape. An unlit shape that fades from the side is one also without the blend bit in its alpha property
@@ -122,6 +132,7 @@ namespace
 		if (read<uint32_t>(shader + kShaderMoreFlags) & kDistantLand) return "distant land";
 		for (uintptr_t at = shape + kShapeAlpha; at <= shape + kShapeLastProperty; at += 4)
 			if (const uintptr_t property = read<uintptr_t>(at); pointer(property) && read<uintptr_t>(property + kObjectController)) return "animated property";
+		if (worn_or_held(shape)) return "worn or held";
 		return nullptr;
 	}
 

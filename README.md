@@ -89,6 +89,14 @@ With Mod Organizer 2, files that belong in the game folder can be installed
 with Root Builder; `remix-comp.ini` is read from the folder that holds the
 wrapper's `d3d9.dll`.
 
+If you use Root Builder, don't copy New Vegas RTX into the game folder by hand.
+When the game closes, Root Builder moves every file it doesn't know from the
+game folder to `overwrite\Root` in Mod Organizer 2, and at the next start it
+puts those copies back, over newer files too. So files seem to vanish, and an
+update by hand can turn back into the old version. Install the Mod Organizer 2
+download as a mod instead. If you installed by hand before, first move the New
+Vegas RTX files out of `overwrite\Root` and out of the game folder.
+
 ### Epic Games Store copies
 
 After the [Epic Games Patcher](https://www.nexusmods.com/newvegas/mods/81281),
